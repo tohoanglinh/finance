@@ -167,6 +167,7 @@
     <button data-t="inv">Đầu tư</button>
     <button data-t="spend">Chi tiêu</button>
     <button data-t="sal">Lương &amp; Thuế</button>
+    <button data-t="ai">✨ AI</button>
     <button data-t="cfg">Cài đặt</button>
   </nav>
 </div></header>
@@ -176,6 +177,7 @@
   <section id="t-inv" class="tab"></section>
   <section id="t-spend" class="tab"></section>
   <section id="t-sal" class="tab"></section>
+  <section id="t-ai" class="tab"></section>
   <section id="t-cfg" class="tab"></section>
 </main>
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
@@ -479,7 +481,7 @@ document.addEventListener('click', function(e){
 });
 
 // ---------- render ----------
-function renderAll(){ rDash(); rSav(); rInv(); rSpend(); rSal(); rCfg(); }
+function renderAll(){ rDash(); rSav(); rInv(); rSpend(); rSal(); rAi(); rCfg(); }
 
 // ---------- Phân tích bằng AI (khóa API nằm ở máy chủ, trình duyệt chỉ nhận kết quả) ----------
 var AIR = null;
@@ -657,9 +659,6 @@ function rDash(){
   h += '<div class="card" style="margin-bottom:16px"><h3>Phân bổ tài sản</h3><div class="stack">' +
     parts.map(function(p){ return '<div style="width:' + (p[1] / tot * 100) + '%;background:' + p[2] + '" title="' + esc(p[0]) + '"></div>'; }).join('') + '</div><div class="legend">' +
     parts.map(function(p){ return '<span><i class="dot" style="background:' + p[2] + '"></i>' + esc(p[0]) + ': ' + vnd(p[1]) + ' (' + (p[1] / tot * 100).toFixed(1) + '%)</span>'; }).join('') + '</div></div>';
-  h += '<div class="card" id="aiBox" style="margin-bottom:16px"></div>';
-  h += '<div class="card" id="chatBox" style="margin-bottom:16px"></div>';
-  h += '<div class="card" id="simBox" style="margin-bottom:16px"></div>';
   h += incomingCard();
   h += '<div class="grid">';
   h += card('Lương lũy kế năm ' + S.today.slice(0,4) + ' (đến tháng ' + S.today.slice(5,7) + ')', vnd(d.ytd.net) + ' net',
@@ -676,10 +675,14 @@ function rDash(){
   }
   h += '</div></div>';
   $('t-dash').innerHTML = h;
-  drawAi();
-  drawChat();
-  drawSim();
   drawIncoming();
+}
+// Tab AI: phân tích sức khỏe tài chính, hỏi đáp, mô phỏng "nếu…" (trạng thái nằm trong biến nên không mất khi dữ liệu được vẽ lại)
+function rAi(){
+  $('t-ai').innerHTML = '<div class="card" id="aiBox" style="margin-bottom:16px"></div>' +
+    '<div class="card" id="chatBox" style="margin-bottom:16px"></div>' +
+    '<div class="card" id="simBox" style="margin-bottom:16px"></div>';
+  drawAi(); drawChat(); drawSim();
 }
 // Ô gộp: tiền sắp nhận (lương net + lãi tiết kiệm sau thuế + gốc hoàn lại khi đáo hạn)
 // Người dùng chọn: trong vòng N ngày, hoặc đến hết một ngày cụ thể. Server gửi sẵn các khoản trong 365 ngày, lọc ở trình duyệt.
@@ -892,7 +895,7 @@ function drawDemand(){
   box.innerHTML = h;
 }
 // Chi tiêu ước tính hàng tháng, đối chiếu với tổng số dư tiền không kỳ hạn
-var EXP_TARGET_MONTHS = 6;
+var EXP_TARGET_MONTHS = 4;
 // ---------- Chi tiêu: ngân sách (ChiTieu) so với thực chi (ThucChi) ----------
 function shiftMonth(m, n){ var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)) - 1 + n; var d = new Date(Date.UTC(y, mo, 1)); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2); }
 function lowName(x){ return String(x || '').trim().toLowerCase(); }
@@ -944,7 +947,7 @@ function drawExpenses(demandList){
     '<div class="card"><h3>Chi tiêu mỗi tháng</h3><div class="big">' + vnd(E.monthly) + '</div><div class="sub">' + expBasisText(E) + (E.avgN ? '<br>Ngân sách tháng này: ' + vnd(E.budget) : '') + '</div></div>' +
     '<div class="card"><h3>Tiền không kỳ hạn đủ chi trả</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng</div><div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng</div></div>' +
     '<div class="card"><h3>So với quỹ ' + EXP_TARGET_MONTHS + ' tháng chi tiêu</h3><div class="big ' + (diff >= 0 ? 'pos' : 'neg') + '">' + (diff >= 0 ? '+' : '-') + vnd(Math.abs(diff)) + '</div><div class="sub">' + (diff >= 0 ? 'Dư' : 'Còn thiếu') + ' so với mức cần có ' + vnd(E.monthly * EXP_TARGET_MONTHS) + '</div></div></div>' +
-    '<div class="sub" style="margin:6px 0 16px">Quỹ dự phòng thường nên đủ 3-6 tháng chi tiêu: xanh từ ' + EXP_TARGET_MONTHS + ' tháng, vàng từ 3 tháng, đỏ dưới 3 tháng.</div>';
+    '<div class="sub" style="margin:6px 0 16px">Mốc an toàn của bạn là ' + EXP_TARGET_MONTHS + ' tháng chi tiêu: xanh từ ' + EXP_TARGET_MONTHS + ' tháng, vàng từ 3 tháng, đỏ dưới 3 tháng.</div>';
 }
 // Ô trên Tổng quan: tiền không kỳ hạn đủ chi trả + tình hình chi tiêu tháng này
 function runwayCard(){
@@ -952,7 +955,7 @@ function runwayCard(){
   var E = expSummary(dl), cur = S.today.slice(0, 7), T = monthTotals(cur), h = '';
   if (E.monthly > 0)
     h += '<div class="card span2"><h3>Tiền không kỳ hạn đủ chi trả</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng chi tiêu</div>' +
-      '<div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng, ' + expBasisText(E) + '. Mốc an toàn thường là ' + EXP_TARGET_MONTHS + ' tháng.</div></div>';
+      '<div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng, ' + expBasisText(E) + '. Mốc an toàn của bạn là ' + EXP_TARGET_MONTHS + ' tháng.</div></div>';
   if (T.budget > 0){
     var over = T.rows.filter(function(r){ return r.budget > 0 && r.actual != null && r.actual > r.budget; });
     var p = T.budget > 0 ? T.actual / T.budget * 100 : 0;

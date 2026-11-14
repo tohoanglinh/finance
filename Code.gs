@@ -109,12 +109,6 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-function onOpen() {
-  try {
-    SpreadsheetApp.getUi().createMenu('Tài chính').addItem('Khởi tạo các sheet', 'setup_').addItem('Đánh lại ID dễ đọc', 'migrateIdsUi_').addToUi();
-  } catch (e) { /* không chạy trong Sheet */ }
-}
-
 function api(action, p) {
   const run = function () {
     switch (action) {
@@ -379,7 +373,7 @@ function nextId_(ent, sh) {
 
 /**
  * Đổi các ID cũ (ngẫu nhiên) sang dạng dễ đọc, giữ nguyên ID đã đúng dạng.
- * Chạy từ menu "Tài chính" trong Google Sheet, hoặc chọn hàm migrateIds trong Apps Script rồi bấm Chạy.
+ * Không còn menu trong Google Sheet: nếu cần, mở Apps Script, chọn hàm migrateIds rồi bấm Chạy (ứng dụng vẫn hoạt động bình thường với ID cũ).
  */
 function migrateIds() {
   return withLock_(function () {
@@ -405,11 +399,6 @@ function migrateIds() {
     });
     return result;
   });
-}
-
-function migrateIdsUi_() {
-  const r = migrateIds();
-  SpreadsheetApp.getUi().alert('Đã đổi ID: tiết kiệm ' + r.savings + ', giao dịch ' + r.tx + ', lương ' + r.salary + ', giai đoạn ' + r.period + '.\nTải lại trang ứng dụng web để thấy thay đổi.');
 }
 
 // ===================== GIÁ TỰ ĐỘNG (GOOGLEFINANCE) =====================
