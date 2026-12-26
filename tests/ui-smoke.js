@@ -66,6 +66,11 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
           const rect=button.getBoundingClientRect(), nav=document.querySelector('nav').getBoundingClientRect();
           return {
             width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,
+            overflow:[...document.querySelectorAll('body *')].map(e=>({e,r:e.getBoundingClientRect()}))
+              .filter(({e,r})=>r.width>0&&r.right>document.documentElement.clientWidth+2&&
+                !e.parentElement?.closest('.scroll,.chart-scroll,nav'))
+              .slice(0,20).map(({e,r})=>({tag:e.tagName,id:e.id,cls:typeof e.className==='string'?e.className:'svg',right:Math.round(r.right),width:Math.round(r.width),scroll:e.scrollWidth,client:e.clientWidth})),
+            viewport:window.innerWidth,
             active:active.id,label:button.textContent.trim(),title:document.getElementById('pageTitle').textContent,
             current:document.querySelectorAll('nav [aria-current="page"]').length,
             selectedVisible:rect.left>=nav.left-2&&rect.right<=nav.right+2,

@@ -311,3 +311,16 @@
     *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition:none!important}
     .boot .ring,.spin{animation-duration:2s!important}
   }
+
+  /* Constrain flex/grid descendants at intrinsic content widths. */
+  .app-shell,.app-header,.bar,nav,main,.tab,.dash,.grid,.card,.row,.pl,.toolbar,.invrow,.invstats,.allocation-list,.allocation-item,.sc-stats{min-width:0;max-width:100%}
+  .card,.tab{overflow-wrap:anywhere}
+  .kv>*,.legend>*,.pl>*,.toolbar>*{min-width:0}
+  .row>*{max-width:100%}
+  @media(max-width:620px){
+    .app-shell{width:100%}
+    .bar,nav,main,.tab{width:100%}
+    .dash,.grid{width:100%}
+    .allocation-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    .allocation-item>b{max-width:none}
+  }
