@@ -797,10 +797,10 @@ function pagerHtml(cur, total, attr){
 var SAV_COLS = [
   {k:'name', l:'Sổ'}, {k:'type', l:'Loại'}, {k:'principal', l:'Gốc', n:1}, {k:'rate', l:'Lãi suất', n:1},
   {k:'startDate', l:'Ngày gửi'}, {k:'maturityDate', l:'Đáo hạn'}, {k:'accrued', l:'Lãi đã tích lũy', n:1},
-  {k:'interestMid', l:'Lãi cuối kỳ / tháng', n:1}, {k:'received', l:'Lãi đã nhận', n:1}
+  {k:'interestMid', l:'Lãi cuối kỳ / tháng', n:1}, {k:'received', l:'Lãi ước tính đã nhận', n:1}
 ];
 var SAV_EXTRA_SORT = [{k:'nextPayout', l:'Kỳ trả lãi tới (gần nhất)'}];
-function savStatus(s){ return s.status === 'closed' ? 'closed' : (s.calc.matured ? 'matured' : 'active'); }
+function savStatus(s){ return s.status === 'closed' ? 'closed' : (s.calc.scheduled ? 'scheduled' : (s.calc.matured ? 'matured' : 'active')); }
 function savSortVal(s, k){
   var c = s.calc;
   switch (k){
@@ -855,9 +855,9 @@ function drawSavTable(){
     }).join('') + '<th></th></tr></thead><tbody>';
     pageList.forEach(function(s){
       var c = s.calc, closed = s.status === 'closed';
-      var st = closed ? '<span class="badge x">Tất toán</span>' : (c.matured ? '<span class="badge o">Đến hạn</span>' : '<span class="badge g">Đang gửi</span>');
+      var st = closed ? '<span class="badge x">Tất toán</span>' : (c.scheduled ? '<span class="badge o">Chưa bắt đầu</span>' : (c.daysToMaturity === 0 ? '<span class="badge o">Đến hạn hôm nay</span>' : (c.matured ? '<span class="badge o">Quá hạn</span>' : '<span class="badge g">Đang gửi</span>')));
       var mid = s.type === 'TERM_END' ? vnd(c.totalInterest) : (s.type === 'TERM_MONTHLY' ? (c.schedule ? 'TB ' : '') + vnd(c.monthlyInterest) + '/th' : '—');
-      h += '<tr><td><b>' + esc(s.name) + '</b> ' + st + (c.warning ? '<div class="sub neg" style="white-space:normal;max-width:260px">⚠ ' + esc(c.warning) + '</div>' : '') + '</td><td>' + esc(TYPE_LABEL[s.type] || s.type) + '</td><td class="n">' + vnd(s.principal) + '</td><td class="n">' + num(s.rate) + '%</td><td>' + esc(s.startDate) + '</td><td>' + esc(c.maturityDate || '—') + (c.daysToMaturity != null && !closed ? ' <span class="sub">(' + (c.daysToMaturity > 0 ? 'còn ' + c.daysToMaturity + ' ngày' : 'quá hạn') + ')</span>' : '') + '</td><td class="n">' + (closed ? '—' : vnd(c.accrued)) + '</td><td class="n">' + mid + '</td><td class="n">' + (s.type === 'TERM_MONTHLY' ? vnd(c.received) + (c.nextPayout && !closed ? '<div class="sub">Kỳ tới ' + esc(c.nextPayout) + ': ' + vnd(c.nextPayoutAmount) + '</div>' : '') : '—') + '</td><td>' + (c.schedule ? '<button class="lnk" data-act="sched" data-key="' + esc(s.id) + '">Lịch lãi</button>' : '') + acts('savings', s.id) + '</td></tr>';
+      h += '<tr><td><b>' + esc(s.name) + '</b> ' + st + (c.warning ? '<div class="sub neg" style="white-space:normal;max-width:260px">⚠ ' + esc(c.warning) + '</div>' : '') + '</td><td>' + esc(TYPE_LABEL[s.type] || s.type) + '</td><td class="n">' + vnd(s.principal) + '</td><td class="n">' + num(s.rate) + '%</td><td>' + esc(s.startDate) + '</td><td>' + esc(c.maturityDate || '—') + (c.daysToMaturity != null && !closed ? ' <span class="sub">(' + (c.daysToMaturity > 0 ? 'còn ' + c.daysToMaturity + ' ngày' : (c.daysToMaturity === 0 ? 'hôm nay' : 'quá hạn')) + ')</span>' : '') + '</td><td class="n">' + (closed ? '—' : vnd(c.accrued)) + '</td><td class="n">' + mid + '</td><td class="n">' + (s.type === 'TERM_MONTHLY' ? vnd(c.received) + (c.nextPayout && !closed ? '<div class="sub">Kỳ tới ' + esc(c.nextPayout) + ': ' + vnd(c.nextPayoutAmount) + '</div>' : '') : '—') + '</td><td>' + (c.schedule ? '<button class="lnk" data-act="sched" data-key="' + esc(s.id) + '">Lịch lãi</button>' : '') + acts('savings', s.id) + '</td></tr>';
     });
     var tp = 0, ta = 0;
     list.forEach(function(s){ if (s.status !== 'closed'){ tp += Number(s.principal) || 0; ta += s.calc.accrued || 0; } });
@@ -901,7 +901,7 @@ function shiftMonth(m, n){ var y = Number(m.slice(0, 4)), mo = Number(m.slice(5,
 function lowName(x){ return String(x || '').trim().toLowerCase(); }
 // Ngân sách hiệu lực của từng khoản trong một tháng: dòng có "từ tháng" muộn hơn thì thắng
 function budgetMap(month){
-  var out = {}, order = [];
+  var out = Object.create(null), order = [];
   (S.expenses || []).filter(function(x){ return x.status !== 'paused' && (!x.from || String(x.from) <= month) && (!x.to || month <= String(x.to)); })
     .sort(function(a, b){ return String(a.from || '').localeCompare(String(b.from || '')); })
     .forEach(function(x){ var k = lowName(x.name); if (!(k in out)) order.push(k); out[k] = {name: String(x.name).trim(), amount: Number(x.amount) || 0}; });
@@ -912,7 +912,7 @@ function spendRec(month, name){
 }
 // Danh sách khoản chi của một tháng: có ngân sách trước, rồi các khoản có thực chi nhưng không có ngân sách
 function monthRows(month){
-  var b = budgetMap(month), rows = [], seen = {};
+  var b = budgetMap(month), rows = [], seen = Object.create(null);
   b.order.forEach(function(k){ seen[k] = 1; var r = spendRec(month, b.map[k].name); rows.push({name: b.map[k].name, budget: b.map[k].amount, rec: r, actual: r ? Number(r.amount) || 0 : null}); });
   (S.spends || []).filter(function(r){ return r.month === month && !seen[lowName(r.name)]; }).forEach(function(r){ seen[lowName(r.name)] = 1; rows.push({name: String(r.name), budget: 0, rec: r, actual: Number(r.amount) || 0, noBudget: true}); });
   return rows;
@@ -968,6 +968,11 @@ function runwayCard(){
 }
 
 var spMonth = '', spYear = '', spView = 'month';
+var spPending = Object.create(null);
+function spendKey(month, name){ return JSON.stringify([month, lowName(name)]); }
+function currentSpendInput(key){
+  return Array.from(document.querySelectorAll('#spBody .spamt')).find(function(el){ return el.dataset.spKey === key; }) || null;
+}
 function rSpend(){
   if (!spMonth) spMonth = S.today.slice(0, 7);
   if (!spYear) spYear = S.today.slice(0, 4);
@@ -1073,7 +1078,7 @@ function spendTotalsHtml(T){
     '<div class="card"><h3>' + (left >= 0 ? 'Còn lại' : 'Vượt ngân sách') + '</h3><div class="big ' + (T.any ? (left >= 0 ? 'pos' : 'neg') : '') + '">' + (T.any ? vnd(Math.abs(left)) : '—') + '</div></div>';
 }
 function drawSpendMonth(){
-  var box = $('spBody'), T = monthTotals(spMonth), cur = S.today.slice(0, 7);
+  var box = $('spBody'), month = spMonth, T = monthTotals(month), cur = S.today.slice(0, 7);
   var h = '<div class="pl"><div style="flex:0 0 auto"><button class="btn ghost" data-mv="-1" aria-label="Tháng trước">‹</button></div>' +
     '<div><input type="month" id="spM" value="' + esc(spMonth) + '"></div>' +
     '<div style="flex:0 0 auto"><button class="btn ghost" data-mv="1" aria-label="Tháng sau">›</button></div>' +
@@ -1085,7 +1090,7 @@ function drawSpendMonth(){
       T.rows.map(function(r, i){
         var d = spendRowDyn(r, i);
         return '<tr><td><b>' + esc(r.name) + '</b>' + (r.noBudget ? ' <span class="badge x">chưa có ngân sách</span>' : '') + '</td><td class="n">' + (r.noBudget ? '—' : vnd(r.budget)) + '</td>' +
-          '<td class="n"><input class="spamt" type="number" min="0" step="any" inputmode="numeric" data-i="' + i + '" value="' + (r.actual == null ? '' : r.actual) + '" placeholder="nhập số tiền" aria-label="Thực chi ' + esc(r.name) + '"></td>' +
+          '<td class="n"><input class="spamt" type="number" min="0" step="any" inputmode="numeric" data-i="' + i + '" data-sp-key="' + esc(spendKey(month, r.name)) + '"' + (spPending[spendKey(month, r.name)] ? ' disabled' : '') + ' value="' + (r.actual == null ? '' : r.actual) + '" placeholder="nhập số tiền" aria-label="Thực chi ' + esc(r.name) + '"></td>' +
           '<td class="n ' + d.diffCls + '" id="sd' + i + '">' + d.diff + '</td><td id="sb' + i + '">' + d.bar + '</td></tr>';
       }).join('') + '</tbody></table></div><div class="sub" style="margin-top:6px">Nhập số tiền thực chi rồi bấm Enter hoặc chuyển sang ô khác để lưu. Xóa trắng ô để bỏ số đã nhập.</div>';
   }
@@ -1097,39 +1102,55 @@ function drawSpendMonth(){
   [].forEach.call(box.querySelectorAll('.spamt'), function(inp){
     var i = Number(inp.getAttribute('data-i')), row = T.rows[i];
     inp.onkeydown = function(e){ if (e.key === 'Enter'){ e.preventDefault(); inp.blur(); var nx = box.querySelector('.spamt[data-i="' + (i + 1) + '"]'); if (nx) nx.focus(); } };
-    inp.onchange = function(){ saveSpend(row, inp, i); };
+    inp.onchange = function(){ saveSpend(month, row.name, inp); };
   });
 }
-function saveSpend(row, inp, i){
-  var raw = String(inp.value).trim();
-  if (raw === ''){
-    if (!row.rec) return;
-    inp.disabled = true;
-    return call('remove', {entity: 'spend', key: row.rec.id}).then(function(){
-      S.spends = S.spends.filter(function(r){ return r.id !== row.rec.id; });
-      ok('Đã bỏ số thực chi'); afterSpendChange();
-    }).catch(function(e){ inp.disabled = false; bad(e.message); });
-  }
-  var v = Number(raw);
-  if (isNaN(v) || v < 0){ bad('Số tiền không hợp lệ'); inp.value = row.actual == null ? '' : row.actual; return; }
-  if (row.actual === v) return;
+function saveSpend(month, name, inp){
+  var key = spendKey(month, name), raw = String(inp.value).trim();
+  // Resolve current record at the time of the edit, not when the table was rendered.
+  var old = spendRec(month, name);
+  var actual = old ? Number(old.amount) : null;
+  if (spPending[key]) return Promise.resolve();
+  if (raw === '' && !old) return Promise.resolve();
+  var v = raw === '' ? null : Number(raw);
+  if (v !== null && (!Number.isFinite(v) || v < 0)){ bad('Số tiền không hợp lệ'); inp.value = actual == null ? '' : actual; return Promise.resolve(); }
+  if (v === actual) return Promise.resolve();
+  spPending[key] = true;
   inp.disabled = true;
-  call('save', {entity: 'spend', record: {id: row.rec ? row.rec.id : '', month: spMonth, name: row.name, amount: v, note: row.rec ? row.rec.note : ''}}).then(function(rec){
-    var k = S.spends.findIndex(function(r){ return r.id === rec.id; });
-    if (k >= 0) S.spends[k] = rec; else S.spends.push(rec);
-    ok('Đã lưu thực chi ' + row.name); afterSpendChange();
-  }).catch(function(e){ inp.disabled = false; bad(e.message); });
-}
-// Cập nhật tại chỗ để không mất con trỏ khi đang nhập các ô khác; các tab khác vẽ lại
-function afterSpendChange(){
-  var T = monthTotals(spMonth);
-  var tot = $('spTot'); if (tot) tot.innerHTML = spendTotalsHtml(T);
-  T.rows.forEach(function(r, i){
-    var d = spendRowDyn(r, i), a = $('sd' + i), b = $('sb' + i), inp = document.querySelector('#spBody .spamt[data-i="' + i + '"]');
-    if (a){ a.className = 'n ' + d.diffCls; a.textContent = d.diff; }
-    if (b) b.innerHTML = d.bar;
-    if (inp){ inp.disabled = false; inp.value = r.actual == null ? '' : r.actual; }
+  var request = v === null
+    ? call('remove', {entity: 'spend', key: old.id}).then(function(){
+        S.spends = S.spends.filter(function(r){ return r.id !== old.id; });
+        ok('Đã bỏ số thực chi');
+      })
+    : call('save', {entity: 'spend', record: {id: old ? old.id : '', month: month, name: name, amount: v, note: old ? old.note : ''}}).then(function(rec){
+        var k = S.spends.findIndex(function(r){ return r.id === rec.id || spendKey(r.month, r.name) === key; });
+        if (k >= 0) S.spends[k] = rec; else S.spends.push(rec);
+        ok('Đã lưu thực chi ' + name);
+      });
+  return request.catch(function(e){ bad(e.message); }).finally(function(){
+    delete spPending[key];
+    // A month/tab change can replace the original input. Only update the matching current row.
+    inp.disabled = false;
+    afterSpendChange(month, name);
   });
+}
+// Update only the saved row: other inputs may contain an unsaved edit or be awaiting a response.
+function afterSpendChange(month, name){
+  if (spView === 'month' && spMonth === month){
+    var T = monthTotals(month), tot = $('spTot');
+    if (tot) tot.innerHTML = spendTotalsHtml(T);
+    var key = spendKey(month, name), inp = currentSpendInput(key);
+    if (inp){
+      var r = T.rows.find(function(row){ return lowName(row.name) === lowName(name); }) || {name: name, budget: 0, actual: null};
+      var i = inp.dataset.i, d = spendRowDyn(r, i), a = $('sd' + i), b = $('sb' + i);
+      if (a){ a.className = 'n ' + d.diffCls; a.textContent = d.diff; }
+      if (b) b.innerHTML = d.bar;
+      inp.disabled = !!spPending[key];
+      inp.value = r.actual == null ? '' : r.actual;
+    }
+  } else if (spView !== 'month') {
+    drawSpendBody();
+  }
   rDash(); rSav();
 }
 function drawSpendYear(){
@@ -1351,7 +1372,7 @@ function rSav(){
   h += '<div class="toolbar">' +
     '<input id="savQ" type="search" placeholder="Tìm theo tên sổ / ghi chú..." value="' + esc(SAVV.q) + '">' +
     '<select id="savType"><option value="">Mọi loại</option>' + Object.keys(TYPE_LABEL).filter(function(k){ return k !== 'DEMAND'; }).map(function(k){ return '<option value="' + k + '"' + (SAVV.type === k ? ' selected' : '') + '>' + esc(TYPE_LABEL[k]) + '</option>'; }).join('') + '</select>' +
-    '<select id="savStatus"><option value="">Mọi trạng thái</option>' + [['active','Đang gửi'],['matured','Đến hạn'],['closed','Tất toán']].map(function(o){ return '<option value="' + o[0] + '"' + (SAVV.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+    '<select id="savStatus"><option value="">Mọi trạng thái</option>' + [['active','Đang gửi'],['scheduled','Chưa bắt đầu'],['matured','Đến hạn / quá hạn'],['closed','Tất toán']].map(function(o){ return '<option value="' + o[0] + '"' + (SAVV.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
     '<select id="savSort" title="Sắp xếp theo">' + sortOpts + '</select>' +
     '<button type="button" class="btn ghost" id="savDir"></button>' +
     '<button type="button" class="btn ghost" id="savReset" style="display:none">✕ Xóa bộ lọc</button>' +
@@ -1478,11 +1499,11 @@ function schedDetail(id){
   if (c.warning) h += '<div class="note">⚠ ' + esc(c.warning) + '</div>';
   h += '<div class="kv"><span>Gốc / lãi suất</span><span>' + vnd(s.principal) + ' · ' + num(s.rate) + '%/năm</span></div>' +
     '<div class="kv"><span>Tổng lãi đến đáo hạn</span><b>' + vnd(c.totalInterest) + '</b></div>' +
-    '<div class="kv"><span>Đã nhận</span><span class="pos">' + vnd(c.received) + '</span></div>' +
+    '<div class="kv"><span>Ước tính đã nhận</span><span class="pos">' + vnd(c.received) + '</span></div>' +
     '<table style="margin-top:10px"><thead><tr><th>Ngày</th><th class="n">Lãi</th><th>Trạng thái</th></tr></thead><tbody>' +
     c.schedule.map(function(x, i){
       var last = i === c.schedule.length - 1;
-      return '<tr><td>' + esc(x.date) + '</td><td class="n">' + vnd(x.interest) + (last ? '<div class="sub">+ hoàn gốc ' + vnd(s.principal) + '</div>' : '') + '</td><td><span class="badge ' + (x.paid ? 'g' : 'o') + '">' + (x.paid ? 'Đã nhận' : 'Chờ nhận') + '</span></td></tr>';
+      return '<tr><td>' + esc(x.date) + '</td><td class="n">' + vnd(x.interest) + (last ? '<div class="sub">+ hoàn gốc ' + vnd(s.principal) + '</div>' : '') + '</td><td><span class="badge ' + (x.paid ? 'g' : 'o') + '">' + (x.paid ? 'Ước tính đã nhận' : (x.date === S.today ? 'Đến hạn hôm nay' : 'Chờ nhận')) + '</span></td></tr>';
     }).join('') + '</tbody></table><div class="acts"><button class="btn" id="dc">Đóng</button></div>';
   $('dlgBody').innerHTML = h;
   $('dc').onclick = function(){ $('dlg').close(); };
