@@ -18,7 +18,7 @@ function drawAi(){
   var box = $('aiBox'); if (!box) return;
   var ready = !!(S && S.aiReady);
   var h = '<h3>Phân tích sức khỏe tài chính bằng AI</h3>' +
-    '<div class="sub" style="margin-bottom:10px">AI phân tích số liệu tổng hợp về tài sản, thu nhập và chi tiêu. Dữ liệu gửi đi có thể gồm tên khoản chi và số tiền; không gồm tên sổ tiết kiệm, mã tài sản hoặc ghi chú từ bảng tính.</div>';
+    '<div class="sub" style="margin-bottom:10px">AI phân tích số liệu tổng hợp về tài sản, thu nhập và chi tiêu. Dữ liệu gửi đi có thể gồm tên khoản chi và số tiền; không gồm tên sổ tiết kiệm, mã tài sản hoặc ghi chú từ bảng tính. Dữ liệu được gửi đến dịch vụ AI bên ngoài (Gemini hoặc Anthropic) khi bạn yêu cầu; chính sách lưu giữ của nhà cung cấp có thể khác với ứng dụng.</div>';
   if (!ready) h += '<div class="note">Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README để bật tính năng này.</div>';
   h += '<button class="btn" data-act="ai"' + (ready ? '' : ' disabled') + '>✨ ' + (AIR ? 'Phân tích lại' : 'Phân tích ngay') + '</button>';
   if (AIR){

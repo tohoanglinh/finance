@@ -212,5 +212,6 @@ document.addEventListener('click', function(e){
   else if (a === 'autoprice') openForm('price', null, {symbol: key});
   else if (a === 'refresh') refreshPricesUi(b);
   else if (a === 'addPeriod') openPeriodBatch();
+  else if (a === 'integrity') runIntegrityCheck();
 });
 

@@ -5,4 +5,5 @@ function autoRefreshIfStale(){
   if (!stale) return;
   call('refreshPrices', {background: true}).then(function(r){ if (r.updated) { ok('Đã cập nhật giá tự động ' + r.updated + ' mã'); return load(); } }).catch(function(){});
 }
+drawIntegrityPanel();
 load().then(autoRefreshIfStale);

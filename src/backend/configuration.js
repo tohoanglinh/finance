@@ -6,7 +6,7 @@ function getConfig_() {
   const last = cs.getLastRow();
   if (last >= 2) {
     cs.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) {
-      if (r[0] !== '') cfg[String(r[0])] = norm_('cfg', r[1]) === '' ? cfg[String(r[0])] : String(norm_('cfg', r[1]));
+      if (Object.prototype.hasOwnProperty.call(cfg, String(r[0]))) cfg[String(r[0])] = norm_('cfg', r[1]) === '' ? cfg[String(r[0])] : String(norm_('cfg', r[1]));
     });
   }
   return cfg;
@@ -61,7 +61,13 @@ function checkConfigValue_(key, value) {
 function saveConfig_(obj) {
   // Kiểm tra TẤT CẢ trước khi ghi: một giá trị sai thì không lưu gì cả
   const known = DEFAULT_CONFIG.map(function (d) { return d[0]; });
-  Object.keys(obj).forEach(function (k) { if (known.indexOf(k) >= 0) checkConfigValue_(k, obj[k]); });
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('Cấu hình không hợp lệ.');
+  Object.keys(obj).forEach(function (k) {
+    if (known.indexOf(k) < 0) throw new Error('Tham số cấu hình không hợp lệ.');
+    if (obj[k] !== null && obj[k] !== undefined && ['string','number','boolean'].indexOf(typeof obj[k]) < 0) throw new Error('Kiểu dữ liệu cấu hình không hợp lệ.');
+    rejectFormula_(String(obj[k]));
+    checkConfigValue_(k, obj[k]);
+  });
   return withLock_(function () {
     const merged = getConfig_();
     Object.keys(obj).forEach(function (k) { if (known.indexOf(k) >= 0 && String(obj[k]).trim() !== '') merged[k] = String(obj[k]).trim(); });

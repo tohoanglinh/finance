@@ -70,3 +70,7 @@ Khung **Hỏi đáp với AI** ở mục AI, ngay dưới phần phân tích, ch
 
 Quyền riêng tư: chỉ gửi số liệu tổng hợp (không có tên sổ, mã cổ phiếu, ghi chú); tên các khoản chi tiêu bạn tự đặt (ví dụ: Điện, nước, Con cái) có được gửi kèm số liệu ngân sách và thực chi; bấm "Dữ liệu đã gửi cho AI" dưới kết quả để xem chính xác những gì đã gửi. Hỏi đáp sử dụng cùng số liệu này và gửi lịch sử hội thoại gần nhất; nội dung mô tả kịch bản và kết quả tổng hợp cũng được gửi khi mô phỏng. Tránh đưa thông tin nhận dạng cá nhân vào tên khoản chi hoặc câu hỏi. Với Gemini, gói miễn phí (chưa bật thanh toán) cho phép Google dùng dữ liệu gửi lên để cải thiện sản phẩm và người đánh giá có thể đọc; hãy đọc điều khoản hiện hành của nhà cung cấp trước khi gửi số liệu tài chính thật.
 
+
+### Kiểm tra dữ liệu và quyền riêng tư
+
+Xem [SECURITY.md](SECURITY.md) để chạy công cụ kiểm tra tính toàn vẹn dữ liệu trong Cài đặt và xem phạm vi bảo mật, quyền riêng tư. Công cụ chỉ đọc, không tự sửa dữ liệu.

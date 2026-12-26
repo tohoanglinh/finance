@@ -356,7 +356,7 @@
   <section id="t-spend" class="tab"></section>
   <section id="t-sal" class="tab"></section>
   <section id="t-ai" class="tab"></section>
-  <section id="t-cfg" class="tab"></section>
+  <section id="t-cfg" class="tab"><div id="integrityPanel"></div></section>
 </main>
 </div>
 <dialog id="dlg" aria-label="Biểu mẫu tài chính"><div class="dlg" id="dlgBody"></div></dialog>
@@ -695,6 +695,7 @@ document.addEventListener('click', function(e){
   else if (a === 'autoprice') openForm('price', null, {symbol: key});
   else if (a === 'refresh') refreshPricesUi(b);
   else if (a === 'addPeriod') openPeriodBatch();
+  else if (a === 'integrity') runIntegrityCheck();
 });
 
 // ---------- render ----------
@@ -723,7 +724,7 @@ function drawAi(){
   var box = $('aiBox'); if (!box) return;
   var ready = !!(S && S.aiReady);
   var h = '<h3>Phân tích sức khỏe tài chính bằng AI</h3>' +
-    '<div class="sub" style="margin-bottom:10px">AI phân tích số liệu tổng hợp về tài sản, thu nhập và chi tiêu. Dữ liệu gửi đi có thể gồm tên khoản chi và số tiền; không gồm tên sổ tiết kiệm, mã tài sản hoặc ghi chú từ bảng tính.</div>';
+    '<div class="sub" style="margin-bottom:10px">AI phân tích số liệu tổng hợp về tài sản, thu nhập và chi tiêu. Dữ liệu gửi đi có thể gồm tên khoản chi và số tiền; không gồm tên sổ tiết kiệm, mã tài sản hoặc ghi chú từ bảng tính. Dữ liệu được gửi đến dịch vụ AI bên ngoài (Gemini hoặc Anthropic) khi bạn yêu cầu; chính sách lưu giữ của nhà cung cấp có thể khác với ứng dụng.</div>';
   if (!ready) h += '<div class="note">Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README để bật tính năng này.</div>';
   h += '<button class="btn" data-act="ai"' + (ready ? '' : ' disabled') + '>✨ ' + (AIR ? 'Phân tích lại' : 'Phân tích ngay') + '</button>';
   if (AIR){
@@ -741,7 +742,7 @@ function drawChat(){
   var box = $('chatBox'); if (!box) return;
   var ready = !!(S && S.aiReady);
   var h = '<div class="row" style="margin:0"><h3 style="margin:0">Hỏi đáp với AI</h3>' + (CHAT.length ? '<button class="btn ghost" id="chatClear" type="button">Xóa cuộc trò chuyện</button>' : '') + '</div>' +
-    '<div class="sub" style="margin-top:4px">Hỏi về tài sản, tiết kiệm, đầu tư, thu nhập và chi tiêu. Nội dung câu hỏi, tối đa 12 tin nhắn gần nhất và số liệu tổng hợp (có thể gồm tên khoản chi) được gửi cho AI. Lịch sử trên trang sẽ mất khi tải lại.</div>';
+    '<div class="sub" style="margin-top:4px">Hỏi về tài sản, tiết kiệm, đầu tư, thu nhập và chi tiêu. Nội dung câu hỏi, tối đa 12 tin nhắn gần nhất và số liệu tổng hợp (có thể gồm tên khoản chi) được gửi cho AI. Lịch sử trên trang sẽ mất khi tải lại, không đồng nghĩa với xóa dữ liệu ở nhà cung cấp. Không nhập khóa API, mật khẩu hoặc thông tin định danh nhạy cảm.</div>';
   if (!ready) h += '<div class="note" style="margin-top:8px">Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README để bật tính năng này.</div>';
   if (!CHAT.length && ready) h += '<div class="chips">' + CHAT_SUGGEST.map(function(q, i){ return '<button type="button" data-q="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>';
   if (CHAT.length || chatBusy){
@@ -817,7 +818,7 @@ function drawSim(){
   var box = $('simBox'); if (!box) return;
   var ready = !!(S && S.aiReady), R = SIM.res;
   var h = '<h3>Mô phỏng kịch bản tài chính bằng AI</h3>' +
-    '<div class="sub" style="margin-bottom:10px">Mô tả tình huống muốn mô phỏng. Mô tả và kết quả tổng hợp được gửi cho AI để phân tích; các phép tính dòng tiền do ứng dụng thực hiện. Kiểm tra giả định trước khi sử dụng kết quả.</div>';
+    '<div class="sub" style="margin-bottom:10px">Mô tả tình huống muốn mô phỏng. Mô tả và kết quả tổng hợp được gửi cho dịch vụ AI bên ngoài. Không nhập khóa API, mật khẩu hoặc thông tin định danh nhạy cảm; các phép tính dòng tiền do ứng dụng thực hiện. Kiểm tra giả định trước khi sử dụng kết quả.</div>';
   if (!ready) h += '<div class="note">Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README để bật tính năng này.</div>';
   if (!R && ready) h += '<div class="chips">' + SIM_EG.map(function(q, i){ return '<button type="button" data-sq="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>';
   h += '<div class="chatform"><textarea id="simIn" rows="2" maxlength="600" placeholder="Ví dụ: nghỉ việc 6 tháng… (Enter để mô phỏng, Shift+Enter để xuống dòng)"' + (ready ? '' : ' disabled') + '>' + esc(SIM.text) + '</textarea>' +
@@ -2076,12 +2077,42 @@ function drawPeriods(){
 function rCfg(){
   var h = '<div class="row"><h2>Giai đoạn áp dụng</h2><button class="btn" data-act="addPeriod">+ Thêm giai đoạn</button></div>';
   h += '<div class="note">Dùng để quản lý tham số theo từng khoảng thời gian, chẳng hạn mức trần đóng bảo hiểm hoặc biểu thuế. Chọn tháng bắt đầu và tháng kết thúc (tùy chọn); chỉ lưu các tham số khác với giá trị đang áp dụng tại tháng bắt đầu. Giai đoạn bắt đầu muộn hơn được ưu tiên. Kết quả của mỗi tháng phụ thuộc vào tham số có hiệu lực trong tháng đó; thay đổi giai đoạn có thể ảnh hưởng các tháng thuộc phạm vi áp dụng. Khi không có giai đoạn phù hợp, ứng dụng dùng giá trị gốc trong trang tính CauHinh.</div>';
-  h += '<div id="perBox"></div>';
+  h += '<div id="perBox"></div><div id="integrityPanel"></div>';
   $('t-cfg').innerHTML = h;
   drawPeriods();
+  drawIntegrityPanel();
 }
 
 
+
+// Kết quả chỉ giữ trong trang hiện tại; không đưa thông tin dòng hoặc số liệu vào AI.
+var INTEGRITY_REPORT = null, INTEGRITY_BUSY = false, INTEGRITY_ERROR = '';
+function drawIntegrityPanel(){
+  var box = $('integrityPanel'); if (!box) return;
+  var h = '<div class="card" style="margin-top:20px"><div class="row" style="margin:0 0 8px"><h3>Kiểm tra tính toàn vẹn dữ liệu</h3><button class="btn ghost" type="button" data-act="integrity"' +
+    (INTEGRITY_BUSY ? ' disabled' : '') + '>' + (INTEGRITY_BUSY ? 'Đang kiểm tra…' : 'Kiểm tra dữ liệu') + '</button></div>' +
+    '<div class="sub">Kiểm tra các trang tính, dữ liệu không hợp lệ, bản ghi trùng, công thức và lịch sử giao dịch. Chỉ đọc; không tự sửa, không gửi dữ liệu cho AI.</div><div role="status" aria-live="polite">';
+  if (INTEGRITY_ERROR) h += '<div class="neg" style="margin-top:10px">' + esc(INTEGRITY_ERROR) + '</div>';
+  if (INTEGRITY_REPORT) {
+    var r = INTEGRITY_REPORT;
+    h += '<div style="margin-top:10px"><b>' + (r.errors ? 'Phát hiện lỗi cần kiểm tra' : r.warnings ? 'Có cảnh báo cần xem lại' : r.complete ? 'Không phát hiện vấn đề trong phạm vi kiểm tra' : 'Chưa kiểm tra toàn bộ dữ liệu') + '</b></div>' +
+      '<div class="sub">' + num(r.sheets,0) + ' trang tính · ' + num(r.rows,0) + ' dòng · ' + num(r.errors,0) + ' lỗi · ' + num(r.warnings,0) + ' cảnh báo</div>' +
+      '<div class="sub">Thời điểm kiểm tra: ' + esc(new Date(r.checkedAt).toLocaleString('vi-VN')) + '</div>';
+    if (!r.complete) h += '<div class="warn">Kết quả chưa đầy đủ do giới hạn số dòng.</div>';
+    if (r.findings.length) h += '<div class="scroll" style="margin-top:8px"><table><thead><tr><th>Mức độ</th><th>Trang tính</th><th>Dòng</th><th>Vấn đề</th></tr></thead><tbody>' +
+      r.findings.map(function(f){ return '<tr><td class="' + (f.level === 'error' ? 'neg' : 'warn') + '">' + (f.level === 'error' ? 'Lỗi' : 'Cảnh báo') + '</td><td>' + esc(f.sheet) + '</td><td>' + (f.row ? esc(f.row) : '—') + '</td><td style="white-space:normal;min-width:170px">' + esc(f.message) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    if (r.omitted) h += '<div class="sub">Còn ' + num(r.omitted,0) + ' vấn đề không hiển thị; chỉ hiện tối đa 200 kết quả.</div>';
+    h += '<div class="sub" style="margin-top:8px">Đối chiếu dòng tương ứng trong Google Sheets trước khi chỉnh sửa. Kết quả chỉ phản ánh thời điểm kiểm tra.</div>';
+  }
+  box.innerHTML = h + '</div></div>';
+}
+function runIntegrityCheck(){
+  if (INTEGRITY_BUSY) return;
+  INTEGRITY_BUSY = true; INTEGRITY_REPORT = null; INTEGRITY_ERROR = ''; drawIntegrityPanel();
+  call('integrityCheck').then(function(r){ INTEGRITY_REPORT = r; })
+    .catch(function(){ INTEGRITY_ERROR = 'Không thể kiểm tra dữ liệu. Hãy thử lại sau.'; })
+    .then(function(){ INTEGRITY_BUSY = false; drawIntegrityPanel(); });
+}
 // Tự lấy giá ở nền khi mở app nếu có mã đặt giá tự động mà chưa cập nhật hôm nay (không chặn giao diện)
 function autoRefreshIfStale(){
   if (!S || !S.prices) return;
@@ -2089,6 +2120,7 @@ function autoRefreshIfStale(){
   if (!stale) return;
   call('refreshPrices', {background: true}).then(function(r){ if (r.updated) { ok('Đã cập nhật giá tự động ' + r.updated + ' mã'); return load(); } }).catch(function(){});
 }
+drawIntegrityPanel();
 load().then(autoRefreshIfStale);
 </script>
 </body>

@@ -35,7 +35,7 @@ function drawSim(){
   var box = $('simBox'); if (!box) return;
   var ready = !!(S && S.aiReady), R = SIM.res;
   var h = '<h3>Mô phỏng kịch bản tài chính bằng AI</h3>' +
-    '<div class="sub" style="margin-bottom:10px">Mô tả tình huống muốn mô phỏng. Mô tả và kết quả tổng hợp được gửi cho AI để phân tích; các phép tính dòng tiền do ứng dụng thực hiện. Kiểm tra giả định trước khi sử dụng kết quả.</div>';
+    '<div class="sub" style="margin-bottom:10px">Mô tả tình huống muốn mô phỏng. Mô tả và kết quả tổng hợp được gửi cho dịch vụ AI bên ngoài. Không nhập khóa API, mật khẩu hoặc thông tin định danh nhạy cảm; các phép tính dòng tiền do ứng dụng thực hiện. Kiểm tra giả định trước khi sử dụng kết quả.</div>';
   if (!ready) h += '<div class="note">Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README để bật tính năng này.</div>';
   if (!R && ready) h += '<div class="chips">' + SIM_EG.map(function(q, i){ return '<button type="button" data-sq="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>';
   h += '<div class="chatform"><textarea id="simIn" rows="2" maxlength="600" placeholder="Ví dụ: nghỉ việc 6 tháng… (Enter để mô phỏng, Shift+Enter để xuống dòng)"' + (ready ? '' : ' disabled') + '>' + esc(SIM.text) + '</textarea>' +

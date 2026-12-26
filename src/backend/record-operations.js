@@ -1,4 +1,5 @@
 function remove_(ent, keyVal) {
+  if (!Object.prototype.hasOwnProperty.call(SCHEMA, ent)) throw new Error('Thực thể không hợp lệ');
   const sc = SCHEMA[ent];
   return withLock_(function () {
     const sh = ss_().getSheetByName(sc.sheet);
