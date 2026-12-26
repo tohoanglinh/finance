@@ -15,14 +15,14 @@ function drawSalTable(){
   var h = '<div class="pager" style="margin:0 0 12px;justify-content:flex-start"><button type="button" title="Năm trước" data-yr="' + (years[idx - 1] || '') + '"' + (idx <= 0 ? ' disabled' : '') + '>‹</button>' +
     '<button type="button" class="on" data-yr="' + SALV.year + '">' + SALV.year + '</button>' +
     '<button type="button" title="Năm sau" data-yr="' + (years[idx + 1] || '') + '"' + (idx >= years.length - 1 ? ' disabled' : '') + '>›</button></div>';
-  h += '<div class="scroll"><table><thead><tr><th>Tháng</th><th class="n">Gross</th><th class="n">Bảo hiểm</th><th class="n">Thu nhập tính thuế</th><th class="n">Thuế TNCN</th><th class="n">Net</th><th></th></tr></thead><tbody>';
+  h += '<div class="scroll"><table><thead><tr><th>Tháng</th><th class="n">Trước thuế, bảo hiểm</th><th class="n">Bảo hiểm</th><th class="n">Thu nhập tính thuế</th><th class="n">Thuế TNCN</th><th class="n">Thực nhận</th><th></th></tr></thead><tbody>';
   var tg = 0, ti = 0, tt = 0, tn = 0;
   rows.forEach(function(s){
     var c = s.calc;
     tg += c.gross || 0; ti += c.insurance || 0; tt += c.tax || 0; tn += c.net || 0;
     h += '<tr><td><b>' + esc(s.month) + '</b></td><td class="n">' + vnd(c.gross) + '</td><td class="n">' + vnd(c.insurance) + '</td><td class="n">' + vnd(c.taxBase) + '</td><td class="n neg">' + vnd(c.tax) + '</td><td class="n pos"><b>' + vnd(c.net) + '</b></td><td><button class="lnk" data-act="detail" data-key="' + esc(s.id) + '">Chi tiết</button>' + acts('salary', s.id) + '</td></tr>';
   });
-  h += '</tbody></table></div><div class="sub" style="margin-top:8px">Năm ' + esc(SALV.year) + ': ' + rows.length + ' tháng · gross ' + vnd(tg) + ' · bảo hiểm ' + vnd(ti) + ' · thuế TNCN ' + vnd(tt) + ' · net ' + vnd(tn) + '</div>';
+  h += '</tbody></table></div><div class="sub" style="margin-top:8px">Năm ' + esc(SALV.year) + ': ' + rows.length + ' tháng · trước thuế, bảo hiểm ' + vnd(tg) + ' · bảo hiểm ' + vnd(ti) + ' · thuế TNCN ' + vnd(tt) + ' · thực nhận ' + vnd(tn) + '</div>';
   box.innerHTML = h;
 }
 
@@ -60,7 +60,7 @@ function drawSalChart(){
   var lastR = raises.length ? raises[raises.length - 1] : null;
 
   var h = '<div class="sc-stats">' +
-    '<div><div class="sub">Gross cố định hiện tại</div><div class="v">' + vnd(last.fixed) + '</div></div>' +
+    '<div><div class="sub">Thu nhập không gồm thưởng hiện tại</div><div class="v">' + vnd(last.fixed) + '</div></div>' +
     '<div><div class="sub">Tăng từ ' + esc(first.month) + '</div><div class="v ' + (since > 0 ? 'pos' : '') + '">' + (since == null ? '—' : (since > 0 ? '+' : '') + (since * 100).toFixed(1).replace('.', ',') + '%') + '</div></div>' +
     '<div><div class="sub">Số lần tăng lương</div><div class="v">' + raises.length + '</div></div>' +
     '<div><div class="sub">Lần tăng gần nhất</div><div class="v">' + (lastR ? esc(lastR.month) : '—') + '</div></div></div>';
@@ -71,7 +71,7 @@ function drawSalChart(){
   var top = niceMax(maxV * 1.08), n = rows.length, slot = pw / n, bw = Math.min(24, slot * 0.62);
   function X(i){ return L + slot * (i + 0.5); }
   function Y(v){ return T + ph - (v / top) * ph; }
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Biểu đồ lương gross theo tháng, đánh dấu các lần tăng lương">';
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Biểu đồ thu nhập trước thuế, bảo hiểm theo tháng và các lần tăng thu nhập">';
   var ticks = 4;
   for (var t = 0; t <= ticks; t++){
     var v = top * t / ticks, y = Y(v);
@@ -111,14 +111,14 @@ function drawSalChart(){
   });
   svg += '</svg>';
 
-  h += '<div class="legend" style="margin-bottom:6px"><span><i class="dot" style="background:#bfd3f5"></i> Tổng gross tháng (gồm thưởng)</span> ' +
-    '<span><i class="dot" style="background:#2563eb"></i> Gross cố định (không thưởng)</span> ' +
+  h += '<div class="legend" style="margin-bottom:6px"><span><i class="dot" style="background:#bfd3f5"></i> Tổng thu nhập (gồm thưởng)</span> ' +
+    '<span><i class="dot" style="background:#2563eb"></i> Thu nhập không gồm thưởng</span> ' +
     '<span><i class="dot" style="background:#16a34a"></i> Lần tăng lương</span></div>' +
     '<div class="sc-wrap chart-scroll" role="region" aria-label="Biểu đồ lương, cuộn ngang để xem thêm" tabindex="0">' + svg + '<div class="sc-tip" id="scTip"></div></div>';
 
   // bảng các lần tăng
   h += '<h3 style="margin:16px 0 8px">Các lần tăng lương</h3>';
-  if (!raises.length) h += '<div class="sub">Chưa có lần tăng nào trong dữ liệu (so sánh gross không gồm thưởng giữa các tháng liên tiếp).</div>';
+  if (!raises.length) h += '<div class="sub">Chưa có lần tăng nào trong dữ liệu (so sánh thu nhập trước thuế, bảo hiểm không gồm thưởng giữa các tháng liên tiếp).</div>';
   else {
     h += '<div class="scroll"><table><thead><tr><th>Từ tháng</th><th class="n">Trước</th><th class="n">Sau</th><th class="n">Tăng thêm</th><th class="n">%</th></tr></thead><tbody>';
     raises.slice().reverse().forEach(function(rz){
@@ -126,7 +126,7 @@ function drawSalChart(){
     });
     h += '</tbody></table></div>';
   }
-  h += '<div class="sub" style="margin-top:8px">Lần tăng = gross không gồm thưởng của tháng cao hơn tháng liền trước, nên tháng có thưởng không bị tính nhầm là tăng lương. Chỉ hiển thị đến tháng hiện tại.</div>';
+  h += '<div class="sub" style="margin-top:8px">Lần tăng được ghi nhận khi thu nhập không gồm thưởng cao hơn tháng liền trước. Tiền thưởng không được tính là tăng thu nhập. Chỉ hiển thị đến tháng hiện tại.</div>';
   box.innerHTML = h;
 
   var tip = $('scTip'), wrap = box.querySelector('.sc-wrap');
@@ -135,7 +135,7 @@ function drawSalChart(){
     tip.textContent = '';
     function line(txt, strong){ var e = document.createElement(strong ? 'b' : 'div'); e.textContent = txt; tip.appendChild(e); if (strong) tip.appendChild(document.createElement('br')); }
     line(vnd(r.fixed), true);
-    line('Gross cố định · ' + r.month);
+    line('Thu nhập không gồm thưởng · ' + r.month);
     if (r.bonus) line('Thưởng ' + vnd(r.bonus) + ' → tổng ' + vnd(r.gross));
     if (rz) line('Tăng ' + vnd(rz.diff) + (rz.pct == null ? '' : ' (+' + (rz.pct * 100).toFixed(1).replace('.', ',') + '%)'));
     tip.style.display = 'block';
@@ -155,16 +155,16 @@ function drawSalChart(){
   });
 }
 function rSal(){
-  var h = '<div class="note">Tính thuế TNCN từ tiền lương theo biểu lũy tiến 5 bậc (5% / 10% / 20% / 30% / 35%) và mức giảm trừ gia cảnh áp dụng từ kỳ tính thuế 2026. Mọi tham số (giảm trừ, tỷ lệ BH, trần đóng, bậc thuế) chỉnh được ở tab Cài đặt. Ứng dụng chỉ mang tính tham khảo; số liệu quyết toán thực tế theo chứng từ của đơn vị chi trả.</div>';
-  h += '<div class="card" style="margin-bottom:20px"><h3 style="margin-top:0">Biểu đồ lương &amp; các lần tăng lương</h3><div id="salChart"></div></div>';
+  var h = '<div class="note">Thuế thu nhập cá nhân (TNCN) và bảo hiểm bắt buộc được ước tính theo các tham số có hiệu lực trong tháng. Có thể điều chỉnh mức giảm trừ, tỷ lệ bảo hiểm, mức trần và biểu thuế trong Cài đặt. Ứng dụng chỉ mang tính tham khảo; số liệu quyết toán thực tế theo chứng từ của đơn vị chi trả.</div>';
+  h += '<div class="card" style="margin-bottom:20px"><h3 style="margin-top:0">Biểu đồ thu nhập và các lần tăng</h3><div id="salChart"></div></div>';
   h += '<div class="row"><h2>Lương theo tháng</h2><button class="btn" data-act="add" data-ent="salary">+ Thêm tháng</button></div><div id="salTbl"></div>';
   h += '<div class="row" style="margin-top:20px"><h2>Máy tính nhanh</h2><button class="btn ghost" id="qtoggle" aria-expanded="' + (SALV.calcOpen ? 'true' : 'false') + '">' + (SALV.calcOpen ? 'Ẩn máy tính ▴' : 'Hiện máy tính ▾') + '</button></div>';
   h += '<div class="grid" id="qwrap"' + (SALV.calcOpen ? '' : ' hidden') + '><div class="card"><h3>Máy tính nhanh</h3>' +
-    '<label>Lương gross / tháng (₫)</label><input id="qg" type="number" placeholder="VD: 30000000">' +
-    '<label>Hoặc lương net mong muốn (₫) → tìm gross</label><input id="qn" type="number" placeholder="VD: 25000000">' +
+    '<label>Thu nhập trước thuế, bảo hiểm (gross/tháng, ₫)</label><input id="qg" type="number" placeholder="VD: 30000000">' +
+    '<label>Hoặc thu nhập thực nhận (net/tháng, ₫)</label><input id="qn" type="number" placeholder="VD: 25000000">' +
     '<label>Số người phụ thuộc</label><input id="qd" type="number" value="' + (Number(S.config.defaultDependents) || 0) + '">' +
     '<label>Tính theo quy định của tháng</label><input id="qm" type="month" value="' + S.today.slice(0,7) + '">' +
-    '<div class="acts"><button class="btn ghost" id="qbn">Net → Gross</button><button class="btn" id="qbg">Gross → Net</button></div><div class="err" id="qe"></div></div>' +
+    '<div class="acts"><button class="btn ghost" id="qbn">Tính trước thuế</button><button class="btn" id="qbg">Tính thực nhận</button></div><div class="err" id="qe"></div></div>' +
     '<div class="card" id="qres"><h3>Kết quả</h3><div class="sub">Nhập số liệu và bấm tính.</div></div></div>';
   $('t-sal').innerHTML = h;
   $('qtoggle').onclick = function(){
@@ -184,14 +184,14 @@ function rSal(){
   }
   $('qbg').onclick = function(){
     var g = Number($('qg').value); $('qe').textContent = '';
-    if (!(g > 0)) { $('qe').textContent = 'Nhập lương gross hợp lệ'; toast('Nhập lương gross hợp lệ', 'warn'); return; }
+    if (!(g > 0)) { $('qe').textContent = 'Nhập thu nhập trước thuế, bảo hiểm lớn hơn 0.'; toast('Nhập thu nhập trước thuế, bảo hiểm lớn hơn 0.', 'warn'); return; }
     busy($('qbg'), 'Đang tính...', call('calcSalary', {base: g, dependents: $('qd').value, month: $('qm').value || S.today.slice(0,7)}).then(function(c){ showRes(c); })).catch(function(e){ $('qe').textContent = e.message; bad(e.message); });
   };
   $('qbn').onclick = function(){
     var n = Number($('qn').value); $('qe').textContent = '';
-    if (!(n > 0)) { $('qe').textContent = 'Nhập lương net hợp lệ'; toast('Nhập lương net hợp lệ', 'warn'); return; }
+    if (!(n > 0)) { $('qe').textContent = 'Nhập thu nhập thực nhận lớn hơn 0.'; toast('Nhập thu nhập thực nhận lớn hơn 0.', 'warn'); return; }
     busy($('qbn'), 'Đang tính...', call('grossFromNet', {net: n, dependents: $('qd').value, month: $('qm').value || S.today.slice(0,7)})).then(function(r){
-      showRes(r.calc, '<div class="big" style="margin-bottom:8px">Gross ≈ ' + vnd(r.gross) + '</div><div class="sub" style="margin-bottom:8px">Giả định toàn bộ gross là lương đóng bảo hiểm.</div>');
+      showRes(r.calc, '<div class="big" style="margin-bottom:8px">Thu nhập trước thuế, bảo hiểm ≈ ' + vnd(r.gross) + '</div><div class="sub" style="margin-bottom:8px">Giả định toàn bộ thu nhập trước thuế, bảo hiểm là lương làm căn cứ đóng bảo hiểm.</div>');
     }).catch(function(e){ $('qe').textContent = e.message; bad(e.message); });
   };
 }

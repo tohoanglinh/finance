@@ -1,38 +1,38 @@
 // ---------- biểu mẫu dùng chung ----------
 var FORMS = {
   savings: { title: 'Sổ tiết kiệm', fields: [
-    {k:'name', l:'Ngân hàng / Tên sổ', t:'text'},
-    {k:'type', l:'Loại', t:'select', o: TYPE_LABEL},
+    {k:'name', l:'Ngân hàng / tên tài khoản hoặc sổ', t:'text'},
+    {k:'type', l:'Loại tiền gửi', t:'select', o: TYPE_LABEL},
     {k:'principal', l:function(r){ return r.type === 'DEMAND' ? 'Số dư hiện tại (₫)' : 'Số tiền gốc (₫)'; }, t:'number'},
-    {k:'rate', l:function(r){ return r.type === 'DEMAND' ? 'Lãi suất (%/năm) - tùy chọn, chỉ để ước tính, không cộng vào số dư' : 'Lãi suất (%/năm)'; }, t:'number', step:'0.01'},
+    {k:'rate', l:function(r){ return r.type === 'DEMAND' ? 'Lãi suất (%/năm, tùy chọn; chỉ ước tính, chưa cộng vào số dư)' : 'Lãi suất (%/năm)'; }, t:'number', step:'0.01'},
     {k:'startDate', l:function(r){ return r.type === 'DEMAND' ? 'Ngày cập nhật số dư' : 'Ngày gửi'; }, t:'date'},
     {k:'termMonths', l:'Kỳ hạn (tháng)', t:'number', hideIf:function(r){ return r.type === 'DEMAND'; }},
-    {k:'schedule', l:'Lịch trả lãi thực tế (tùy chọn). Mỗi dòng: ngày + số tiền, VD: 02/04/2026 6.575.342. Dòng cuối là ngày đáo hạn (có thể gồm cả gốc). Chỉ ghi ngày thì app tự tính lãi theo số ngày. Để trống = tính theo công thức gốc × lãi suất / 12', t:'textarea', hideIf:function(r){ return r.type !== 'TERM_MONTHLY'; }},
+    {k:'schedule', l:'Lịch thanh toán theo ngân hàng (tùy chọn). Mỗi dòng: ngày và số tiền, ví dụ 02/04/2026 6.575.342. Ngày cuối là ngày đáo hạn; số tiền có thể gồm cả gốc. Nếu chỉ nhập ngày, lãi được ước tính theo số ngày. Để trống để tính lãi hằng tháng theo công thức gốc × lãi suất / 12.', t:'textarea', hideIf:function(r){ return r.type !== 'TERM_MONTHLY'; }},
     {k:'status', l:'Trạng thái', t:'select', o:{active:'Đang gửi', closed:'Đã tất toán'}},
     {k:'note', l:'Ghi chú', t:'text'} ],
     def: function(){ return {type:'TERM_END', status:'active', startDate:S.today, termMonths:12}; } },
   tx: { title: 'Giao dịch đầu tư', fields: [
-    {k:'date', l:'Ngày', t:'date'},
-    {k:'symbol', l:'Mã (VD: VNM, E1VFVN30, DCDS)', t:'text'},
+    {k:'date', l:'Ngày giao dịch', t:'date'},
+    {k:'symbol', l:'Mã tài sản (ví dụ: VNM, E1VFVN30, DCDS)', t:'text'},
     {k:'assetType', l:'Loại tài sản', t:'select', o: ASSET_LABEL},
-    {k:'side', l:'Mua / Bán', t:'select', o:{BUY:'Mua', SELL:'Bán'}},
+    {k:'side', l:'Mua/Bán', t:'select', o:{BUY:'Mua', SELL:'Bán'}},
     {k:'qty', l:'Số lượng', t:'number', step:'any'},
-    {k:'currency', l:'Tiền tệ giao dịch', t:'select', o: CUR_LABEL},
-    {k:'fxRate', l:'Tỷ giá: 1 đơn vị ngoại tệ = ? ₫ (tại thời điểm giao dịch)', t:'number', step:'any', hideIf:function(r){ return !r.currency || r.currency === 'VND'; }},
+    {k:'currency', l:'Đồng tiền giao dịch', t:'select', o: CUR_LABEL},
+    {k:'fxRate', l:'Tỷ giá tại thời điểm giao dịch (₫ cho 1 đơn vị ngoại tệ)', t:'number', step:'any', hideIf:function(r){ return !r.currency || r.currency === 'VND'; }},
     {k:'price', l:'Giá mỗi đơn vị (theo tiền tệ đã chọn)', t:'number', step:'any'},
-    {k:'fee', l:'Phí giao dịch (theo tiền tệ đã chọn) - thuế bán tự tính', t:'number'},
+    {k:'fee', l:'Phí giao dịch (theo đồng tiền đã chọn); thuế bán được tính tự động', t:'number'},
     {k:'note', l:'Ghi chú', t:'text'} ],
     def: function(){ return {date:S.today, assetType:'STOCK', side:'BUY', currency:'VND', fee:0}; } },
   salary: { title: 'Lương tháng', fields: [
     {k:'month', l:'Tháng (hoặc từ tháng)', t:'month'},
-    {k:'endMonth', l:'Đến tháng (để trống = chỉ 1 tháng). Tháng đã có sẽ bị ghi đè; thưởng sẽ lặp lại ở mọi tháng nên chỉ nhập thưởng khi áp dụng 1 tháng', t:'month', hideIf:function(r){ return !!r.id; }},
-    {k:'base', l:'Lương hợp đồng + phụ cấp tính BH (₫)', t:'number'},
-    {k:'allowance', l:'Phụ cấp chịu thuế, không đóng BH (₫)', t:'number'},
+    {k:'endMonth', l:'Đến hết tháng (để trống: một tháng). Dữ liệu của tháng đã có sẽ bị ghi đè; tiền thưởng được lặp lại trong mọi tháng đã chọn.', t:'month', hideIf:function(r){ return !!r.id; }},
+    {k:'base', l:'Lương theo hợp đồng và phụ cấp tính đóng bảo hiểm (₫)', t:'number'},
+    {k:'allowance', l:'Phụ cấp chịu thuế, không tính đóng bảo hiểm (₫)', t:'number'},
     {k:'bonus', l:'Thưởng (₫)', t:'number'},
-    {k:'exempt', l:'Thu nhập miễn thuế, VD: ăn trưa trong mức quy định (₫)', t:'number'},
+    {k:'exempt', l:'Thu nhập miễn thuế (₫)', t:'number'},
     {k:'dependents', l:'Số người phụ thuộc', t:'number'},
-    {k:'otherDeduction', l:'Giảm trừ khác (từ thiện, hưu trí tự nguyện...) (₫)', t:'number'},
-    {k:'insBase', l:'Lương đóng BH (để trống = lương hợp đồng)', t:'number'},
+    {k:'otherDeduction', l:'Giảm trừ khác (₫; ví dụ: từ thiện, hưu trí tự nguyện)', t:'number'},
+    {k:'insBase', l:'Lương làm căn cứ đóng bảo hiểm (₫; để trống thì dùng lương theo hợp đồng và phụ cấp tính đóng bảo hiểm)', t:'number'},
     {k:'note', l:'Ghi chú', t:'text'} ],
     def: function(){
       // Có sẵn tháng trước thì điền sẵn số liệu của tháng gần nhất; tháng mặc định là tháng kế tiếp
@@ -48,24 +48,24 @@ var FORMS = {
     } },
   period: { title: 'Giai đoạn áp dụng', fields: [
     {k:'from', l:'Áp dụng từ tháng', t:'month'},
-    {k:'to', l:'Đến hết tháng (để trống = áp dụng mãi cho đến khi có giai đoạn khác đổi cùng tham số)', t:'month'},
+    {k:'to', l:'Đến hết tháng (để trống: không giới hạn; giai đoạn mới hơn được ưu tiên)', t:'month'},
     {k:'key', l:'Tham số thay đổi', t:'select', o:function(){ var o = {}; S.configInfo.forEach(function(i){ o[i.key] = i.key + ' — ' + i.desc; }); return o; }},
-    {k:'value', l:'Giá trị mới (số; riêng biểu thuế/lương tối thiểu vùng nhập đúng định dạng ở bảng Cài đặt)', t:'text'},
+    {k:'value', l:'Giá trị mới (tuân theo định dạng của tham số trong Cài đặt)', t:'text'},
     {k:'note', l:'Ghi chú', t:'text'} ],
     def: function(){ return {from: S.today.slice(0,7), key: S.configInfo[0].key}; } },
   expense: { title: 'Ngân sách khoản chi', fields: [
-    {k:'name', l:'Khoản chi (VD: Utility, Con cái, Others)', t:'text'},
-    {k:'amount', l:'Ngân sách mỗi tháng (₫)', t:'number', step:'any'},
-    {k:'from', l:'Áp dụng từ tháng (trống = từ đầu)', t:'month'},
-    {k:'to', l:'Đến hết tháng (trống = không giới hạn)', t:'month'},
-    {k:'status', l:'Trạng thái', t:'select', o:{active:'Đang tính', paused:'Tạm dừng (không tính)'}},
-    {k:'note', l:'Ghi chú (VD: Điện, nước, internet)', t:'text'} ],
+    {k:'name', l:'Tên khoản chi (ví dụ: Điện, nước, Con cái, Khác)', t:'text'},
+    {k:'amount', l:'Ngân sách hằng tháng (₫)', t:'number', step:'any'},
+    {k:'from', l:'Áp dụng từ tháng (để trống: từ đầu)', t:'month'},
+    {k:'to', l:'Đến hết tháng (để trống: không giới hạn)', t:'month'},
+    {k:'status', l:'Trạng thái', t:'select', o:{active:'Đang áp dụng', paused:'Tạm dừng'}},
+    {k:'note', l:'Ghi chú (ví dụ: điện, nước, Internet)', t:'text'} ],
     def: function(){ return {status:'active', from: S.today.slice(0, 4) + '-01'}; } },
   price: { title: 'Giá hiện tại', fields: [
-    {k:'symbol', l:'Mã', t:'text'},
-    {k:'price', l:'Giá hiện tại nhập tay (₫). Có thể để trống nếu dùng giá tự động bên dưới', t:'number', step:'any'},
-    {k:'auto', l:'Giá tự động: mã Google Finance, VD: NASDAQ:NXPI (cổ phiếu nước ngoài). Để trống = nhập tay. Cổ phiếu HOSE/HNX và chứng chỉ quỹ Việt Nam thường không có, hãy nhập tay', t:'text'},
-    {k:'fx', l:'Tiền tệ của mã này (USD...). Giá tự động được quy đổi sang ₫ theo tỷ giá Google; bảng Đầu tư sẽ hiển thị giá theo tiền tệ này', t:'select', o:{'':'VND (không quy đổi)', USD:'USD', EUR:'EUR', JPY:'JPY', SGD:'SGD', GBP:'GBP', HKD:'HKD', AUD:'AUD', CNY:'CNY', KRW:'KRW'}} ],
+    {k:'symbol', l:'Mã tài sản', t:'text'},
+    {k:'price', l:'Giá hiện tại nhập thủ công (₫). Có thể để trống nếu dùng nguồn giá tự động.', t:'number', step:'any'},
+    {k:'auto', l:'Mã Google Finance (ví dụ: NASDAQ:NXPI). Để trống nếu nhập giá thủ công. Nếu nguồn không hỗ trợ mã tài sản, hãy nhập giá thủ công.', t:'text'},
+    {k:'fx', l:'Đồng tiền gốc (ví dụ: USD). Giá tự động được quy đổi sang VND theo tỷ giá Google Finance; bảng Đầu tư hiển thị thêm giá bằng đồng tiền gốc.', t:'select', o:{'':'VND (không quy đổi)', USD:'USD', EUR:'EUR', JPY:'JPY', SGD:'SGD', GBP:'GBP', HKD:'HKD', AUD:'AUD', CNY:'CNY', KRW:'KRW'}} ],
     def: function(){ return {fx:''}; } }
 };
 
@@ -80,7 +80,7 @@ function initSymbolCombo(form){
     var f = String(filter || '').toUpperCase().trim();
     var items = syms.filter(function(x){ return !f || x.indexOf(f) >= 0; });
     list.innerHTML = items.length ? items.map(function(x){ return '<div class="cbi" data-v="' + esc(x) + '">' + esc(x) + '</div>'; }).join('')
-      : '<div class="cbe">' + (syms.length ? 'Không có mã khớp - cứ gõ để thêm mã mới' : 'Chưa có mã nào - gõ để thêm mã mới') + '</div>';
+      : '<div class="cbe">' + (syms.length ? 'Không tìm thấy mã phù hợp. Nhập mã mới nếu cần.' : 'Chưa có mã tài sản. Nhập mã mới.') + '</div>';
   }
   function open(filter){ draw(filter); list.hidden = false; }
   function close(){ list.hidden = true; }
@@ -130,7 +130,7 @@ function openForm(ent, key, preset){
       } else if (x.k === 'symbol' && (ent === 'tx' || ent === 'price') && !(ent === 'price' && key)) {
         // Ô Mã: chọn từ các mã đã có (giao dịch + bảng giá) hoặc gõ mã mới
         h += '<div class="cb"><input id="field-symbol" data-k="symbol" type="text" autocomplete="off" placeholder="Chọn mã đã có hoặc gõ mã mới" value="' + esc(v) + '">' +
-          '<button type="button" class="cbtn" tabindex="-1" aria-label="Xổ danh sách mã">▾</button><div class="cbl" hidden></div></div>';
+          '<button type="button" class="cbtn" tabindex="-1" aria-label="Mở danh sách mã tài sản">▾</button><div class="cbl" hidden></div></div>';
       } else {
         h += '<input id="field-' + x.k + '" data-k="' + x.k + '" type="' + x.t + '"' + (x.step ? ' step="' + x.step + '"' : '') + (ent === 'price' && x.k === 'symbol' && key ? ' readonly' : '') + ' value="' + esc(v) + '">';
       }
@@ -142,7 +142,7 @@ function openForm(ent, key, preset){
     form.addEventListener('change', function(e){
       if (e.target.dataset.k === 'type' || e.target.dataset.k === 'currency'){ collect(); build(); }
     });
-    $('fc').onclick = function(){ $('dlg').close(); toast('Đã hủy, không lưu thay đổi', 'info'); };
+    $('fc').onclick = function(){ $('dlg').close(); toast('Đã hủy. Không lưu thay đổi.', 'info'); };
     form.onsubmit = function(ev){
       ev.preventDefault(); collect();
       $('ferr').textContent = '';
@@ -150,7 +150,7 @@ function openForm(ent, key, preset){
       if (ent === 'salary' && !rec.id && rec.endMonth) {
         var end = rec.endMonth; delete rec.endMonth;
         p = call('saveSalaryRange', {record: rec, endMonth: end}).then(function(r){
-          ok('Đã lưu ' + r.total + ' tháng (' + r.created + ' mới, ' + r.updated + ' ghi đè)');
+          ok('Đã lưu ' + r.total + ' tháng (' + r.created + ' tháng mới, ' + r.updated + ' tháng được cập nhật)');
         });
       } else {
         delete rec.endMonth;
@@ -163,7 +163,7 @@ function openForm(ent, key, preset){
         .then(function(){
           // Lấy giá tự động chạy riêng sau khi đã lưu xong, không giữ form lại
           if (ent === 'price' && String(rec.auto || '').trim()) {
-            toast('Đang lấy giá ' + rec.symbol + ' từ Google Finance (có thể mất vài giây)...', 'info');
+            toast('Đang cập nhật giá ' + rec.symbol + ' từ Google Finance (có thể mất vài giây)...', 'info');
             return call('refreshPrices', {symbol: rec.symbol}).then(function(r){ reportRefresh(r); return load(); })
               .catch(function(e){ bad('Không lấy được giá tự động: ' + e.message); });
           }
@@ -181,17 +181,17 @@ function openForm(ent, key, preset){
 function reportRefresh(r){
   var fail = (r.results || []).filter(function(x){ return !x.ok; });
   if (r.updated) ok('Đã cập nhật giá tự động ' + r.updated + ' mã');
-  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Đang dùng giá nhập tay / giá giao dịch gần nhất.', 'warn');
-  if (r.busy) { toast('Đang có một lần lấy giá khác chạy, hãy thử lại sau ít giây.', 'info'); return; }
-  if (!r.updated && !fail.length) toast('Chưa có mã nào đặt giá tự động. Bấm "Sửa giá" hoặc "Giá tự động" ở dòng cổ phiếu để thiết lập.', 'info');
+  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Đang dùng giá nhập thủ công / giá giao dịch gần nhất.', 'warn');
+  if (r.busy) { toast('Đang cập nhật giá tự động. Hãy thử lại sau vài giây.', 'info'); return; }
+  if (!r.updated && !fail.length) toast('Chưa thiết lập nguồn giá tự động cho mã nào. Bấm "Sửa giá" hoặc "Giá tự động" ở dòng tài sản để thiết lập.', 'info');
 }
 function refreshPricesUi(btn){
-  busy(btn, 'Đang lấy giá...', call('refreshPrices').then(function(r){ reportRefresh(r); return load(); }))
+  busy(btn, 'Đang cập nhật giá...', call('refreshPrices').then(function(r){ reportRefresh(r); return load(); }))
     .catch(function(e){ bad(e.message); });
 }
 
 function del(ent, key){
-  askConfirm('Bản ghi này sẽ bị xóa vĩnh viễn khỏi Google Sheet. Bạn chắc chắn chứ?', 'Xóa', 'Xóa bản ghi?').then(function(yes){
+  askConfirm('Bản ghi này sẽ bị xóa vĩnh viễn khỏi bảng tính Google Sheets. Bạn có muốn tiếp tục không?', 'Xóa', 'Xóa bản ghi?').then(function(yes){
     if (!yes) return;
     toast('Đang xóa...', 'info');
     call('remove', {entity: ent, key: key}).then(function(){ ok('Đã xóa bản ghi'); return load(); }).catch(function(e){ bad(e.message); });

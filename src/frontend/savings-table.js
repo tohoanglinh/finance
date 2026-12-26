@@ -17,11 +17,11 @@ function pagerHtml(cur, total, attr){
   return h + '<button type="button" ' + attr + '="' + (cur + 1) + '"' + (cur >= total ? ' disabled' : '') + '>Sau ›</button></div>';
 }
 var SAV_COLS = [
-  {k:'name', l:'Sổ'}, {k:'type', l:'Loại'}, {k:'principal', l:'Gốc', n:1}, {k:'rate', l:'Lãi suất', n:1},
-  {k:'startDate', l:'Ngày gửi'}, {k:'maturityDate', l:'Đáo hạn'}, {k:'accrued', l:'Lãi đã tích lũy', n:1},
-  {k:'interestMid', l:'Lãi cuối kỳ / tháng', n:1}, {k:'received', l:'Lãi ước tính đã nhận', n:1}
+  {k:'name', l:'Tên sổ'}, {k:'type', l:'Loại'}, {k:'principal', l:'Tiền gốc', n:1}, {k:'rate', l:'Lãi suất/năm', n:1},
+  {k:'startDate', l:'Ngày gửi'}, {k:'maturityDate', l:'Ngày đáo hạn'}, {k:'accrued', l:'Lãi tích lũy ước tính', n:1},
+  {k:'interestMid', l:'Lãi cuối kỳ / hằng tháng', n:1}, {k:'received', l:'Lãi ước tính đã nhận', n:1}
 ];
-var SAV_EXTRA_SORT = [{k:'nextPayout', l:'Kỳ trả lãi tới (gần nhất)'}];
+var SAV_EXTRA_SORT = [{k:'nextPayout', l:'Kỳ trả lãi tiếp theo'}];
 function savStatus(s){ return s.status === 'closed' ? 'closed' : (s.calc.scheduled ? 'scheduled' : (s.calc.matured ? 'matured' : 'active')); }
 function savSortVal(s, k){
   var c = s.calc;
@@ -69,7 +69,7 @@ function drawSavTable(){
   var pageList = list.slice(from, from + SAV_PAGE_SIZE);
   var h = '';
   if (!list.length){
-    h = '<div class="empty">' + (termSavings().length ? 'Không có sổ nào khớp bộ lọc.' : 'Chưa có sổ tiết kiệm nào.') + '</div>';
+    h = '<div class="empty">' + (termSavings().length ? 'Không có sổ phù hợp với bộ lọc.' : 'Chưa có sổ tiết kiệm nào.') + '</div>';
   } else {
     h += '<div class="scroll"><table><thead><tr>' + SAV_COLS.map(function(c){
       var on = SAVV.sort === c.k;
@@ -77,9 +77,9 @@ function drawSavTable(){
     }).join('') + '<th></th></tr></thead><tbody>';
     pageList.forEach(function(s){
       var c = s.calc, closed = s.status === 'closed';
-      var st = closed ? '<span class="badge x">Tất toán</span>' : (c.scheduled ? '<span class="badge o">Chưa bắt đầu</span>' : (c.daysToMaturity === 0 ? '<span class="badge o">Đến hạn hôm nay</span>' : (c.matured ? '<span class="badge o">Quá hạn</span>' : '<span class="badge g">Đang gửi</span>')));
-      var mid = s.type === 'TERM_END' ? vnd(c.totalInterest) : (s.type === 'TERM_MONTHLY' ? (c.schedule ? 'TB ' : '') + vnd(c.monthlyInterest) + '/th' : '—');
-      h += '<tr><td><b>' + esc(s.name) + '</b> ' + st + (c.warning ? '<div class="sub neg" style="white-space:normal;max-width:260px">⚠ ' + esc(c.warning) + '</div>' : '') + '</td><td>' + esc(TYPE_LABEL[s.type] || s.type) + '</td><td class="n">' + vnd(s.principal) + '</td><td class="n">' + num(s.rate) + '%</td><td>' + esc(s.startDate) + '</td><td>' + esc(c.maturityDate || '—') + (c.daysToMaturity != null && !closed ? ' <span class="sub">(' + (c.daysToMaturity > 0 ? 'còn ' + c.daysToMaturity + ' ngày' : (c.daysToMaturity === 0 ? 'hôm nay' : 'quá hạn')) + ')</span>' : '') + '</td><td class="n">' + (closed ? '—' : vnd(c.accrued)) + '</td><td class="n">' + mid + '</td><td class="n">' + (s.type === 'TERM_MONTHLY' ? vnd(c.received) + (c.nextPayout && !closed ? '<div class="sub">Kỳ tới ' + esc(c.nextPayout) + ': ' + vnd(c.nextPayoutAmount) + '</div>' : '') : '—') + '</td><td>' + (c.schedule ? '<button class="lnk" data-act="sched" data-key="' + esc(s.id) + '">Lịch lãi</button>' : '') + acts('savings', s.id) + '</td></tr>';
+      var st = closed ? '<span class="badge x">Đã tất toán</span>' : (c.scheduled ? '<span class="badge o">Chưa đến ngày gửi</span>' : (c.daysToMaturity === 0 ? '<span class="badge o">Đáo hạn hôm nay</span>' : (c.matured ? '<span class="badge o">Đã quá ngày đáo hạn</span>' : '<span class="badge g">Đang gửi</span>')));
+      var mid = s.type === 'TERM_END' ? vnd(c.totalInterest) : (s.type === 'TERM_MONTHLY' ? (c.schedule ? 'Bình quân ' : '') + vnd(c.monthlyInterest) + '/tháng' : '—');
+      h += '<tr><td><b>' + esc(s.name) + '</b> ' + st + (c.warning ? '<div class="sub neg" style="white-space:normal;max-width:260px">⚠ ' + esc(c.warning) + '</div>' : '') + '</td><td>' + esc(TYPE_LABEL[s.type] || s.type) + '</td><td class="n">' + vnd(s.principal) + '</td><td class="n">' + num(s.rate) + '%</td><td>' + esc(s.startDate) + '</td><td>' + esc(c.maturityDate || '—') + (c.daysToMaturity != null && !closed ? ' <span class="sub">(' + (c.daysToMaturity > 0 ? 'còn ' + c.daysToMaturity + ' ngày' : (c.daysToMaturity === 0 ? 'hôm nay' : 'quá ngày đáo hạn')) + ')</span>' : '') + '</td><td class="n">' + (closed ? '—' : vnd(c.accrued)) + '</td><td class="n">' + mid + '</td><td class="n">' + (s.type === 'TERM_MONTHLY' ? vnd(c.received) + (c.nextPayout && !closed ? '<div class="sub">Kỳ tiếp theo ' + esc(c.nextPayout) + ': ' + vnd(c.nextPayoutAmount) + '</div>' : '') : '—') + '</td><td>' + (c.schedule ? '<button class="lnk" data-act="sched" data-key="' + esc(s.id) + '">Lịch thanh toán</button>' : '') + acts('savings', s.id) + '</td></tr>';
     });
     var tp = 0, ta = 0;
     list.forEach(function(s){ if (s.status !== 'closed'){ tp += Number(s.principal) || 0; ta += s.calc.accrued || 0; } });
@@ -97,11 +97,11 @@ function drawSavTable(){
   var ss = $('savSort'); if (ss) ss.value = SAVV.sort;
 }
 function daysAgo(d){ var a = Date.parse(S.today), b = Date.parse(d); return isNaN(a) || isNaN(b) ? null : Math.round((a - b) / 86400000); }
-// Tiền không kỳ hạn: chỉ lưu số dư hiện tại (cập nhật tay), không tính lãi vào số dư
+// Tiền gửi không kỳ hạn: chỉ lưu số dư hiện tại (cập nhật tay), không tính lãi vào số dư
 function drawDemand(){
   var box = $('savDemand'); if (!box) return;
   var list = S.savings.filter(function(s){ return s.type === 'DEMAND' && s.status !== 'closed'; });
-  var h = '<div class="row"><h2>Tiền không kỳ hạn</h2><button class="btn ghost" data-act="addDemand">+ Thêm tài khoản</button></div>';
+  var h = '<div class="row"><h2>Tiền gửi không kỳ hạn</h2><button class="btn ghost" data-act="addDemand">+ Thêm tài khoản</button></div>';
   if (!list.length) h += '<div class="empty" style="margin-bottom:16px">Chưa có tài khoản không kỳ hạn. Bấm "+ Thêm tài khoản" để nhập số dư hiện tại.</div>';
   else {
     h += '<div class="grid">' + list.map(function(s){
@@ -109,7 +109,7 @@ function drawDemand(){
       var when = d === null ? esc(s.startDate) : (d <= 0 ? 'hôm nay' : d + ' ngày trước');
       return '<div class="card"><h3>' + esc(s.name) + '</h3><div class="big">' + vnd(s.principal) + '</div>' +
         '<div class="sub' + (stale ? ' warn' : '') + '">Cập nhật số dư: ' + when + (stale ? ' - nên cập nhật lại' : '') + '</div>' +
-        (Number(s.rate) > 0 && s.calc.accrued > 0 ? '<div class="sub">Lãi ước tính từ lúc cập nhật: ' + vnd(s.calc.accrued) + ' (chưa cộng vào số dư)</div>' : '') +
+        (Number(s.rate) > 0 && s.calc.accrued > 0 ? '<div class="sub">Lãi ước tính từ lần cập nhật gần nhất: ' + vnd(s.calc.accrued) + ' (chưa cộng vào số dư)</div>' : '') +
         '<div style="margin-top:10px"><button class="btn" data-act="bal" data-key="' + esc(s.id) + '">Cập nhật số dư</button> ' + acts('savings', s.id) + '</div></div>';
     }).join('') + '</div>';
   }

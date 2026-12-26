@@ -343,7 +343,7 @@
     <button type="button" data-t="sav">Tiết kiệm</button>
     <button type="button" data-t="inv">Đầu tư</button>
     <button type="button" data-t="spend">Chi tiêu</button>
-    <button type="button" data-t="sal">Lương &amp; Thuế</button>
+    <button type="button" data-t="sal">Lương và thuế</button>
     <button type="button" data-t="ai">AI</button>
     <button type="button" data-t="cfg">Cài đặt</button>
   </nav>
@@ -365,9 +365,9 @@
 
 <script>
 var S = null;
-var TYPE_LABEL = { DEMAND: 'Không kỳ hạn', TERM_END: 'Có kỳ hạn - lãi cuối kỳ', TERM_MONTHLY: 'Có kỳ hạn - lãi hàng tháng' };
+var TYPE_LABEL = { DEMAND: 'Không kỳ hạn', TERM_END: 'Có kỳ hạn – trả lãi cuối kỳ', TERM_MONTHLY: 'Có kỳ hạn – trả lãi hằng tháng' };
 var CUR_LABEL = { VND: 'VND (₫)', USD: 'USD ($)', EUR: 'EUR (€)', JPY: 'JPY (¥)', SGD: 'SGD (S$)', GBP: 'GBP (£)', HKD: 'HKD (HK$)', AUD: 'AUD (A$)', CNY: 'CNY (¥)', KRW: 'KRW (₩)' };
-var ASSET_LABEL = { STOCK: 'Cổ phiếu', FUND: 'Chứng chỉ quỹ', ETF: 'ETF', OTHER: 'Khác' };
+var ASSET_LABEL = { STOCK: 'Cổ phiếu', FUND: 'Chứng chỉ quỹ', ETF: 'Quỹ ETF', OTHER: 'Khác' };
 
 // ---------- tiện ích ----------
 function $(id){ return document.getElementById(id); }
@@ -417,9 +417,9 @@ function busy(btns, label, promise){
 function call(action, payload){
   return new Promise(function(res, rej){
     var done = false;
-    var timer = setTimeout(function(){ if (!done){ done = true; rej(new Error('Máy chủ phản hồi quá lâu (quá 90 giây). Tải lại trang để kiểm tra dữ liệu rồi thử lại.')); } }, 90000);
+    var timer = setTimeout(function(){ if (!done){ done = true; rej(new Error('Máy chủ chưa phản hồi sau 90 giây. Hãy tải lại trang để kiểm tra dữ liệu trước khi thử lại.')); } }, 90000);
     var fin = function(f, v){ if (done) return; done = true; clearTimeout(timer); f(v); };
-    google.script.run.withSuccessHandler(function(r){ r && r.ok ? fin(res, r.data) : fin(rej, new Error(r ? r.error : 'Lỗi không xác định')); })
+    google.script.run.withSuccessHandler(function(r){ r && r.ok ? fin(res, r.data) : fin(rej, new Error(r ? r.error : 'Đã xảy ra lỗi không xác định')); })
       .withFailureHandler(function(e){ fin(rej, e); }).api(action, payload || {});
   });
 }
@@ -478,38 +478,38 @@ if (typeof MutationObserver !== 'undefined') {
 // ---------- biểu mẫu dùng chung ----------
 var FORMS = {
   savings: { title: 'Sổ tiết kiệm', fields: [
-    {k:'name', l:'Ngân hàng / Tên sổ', t:'text'},
-    {k:'type', l:'Loại', t:'select', o: TYPE_LABEL},
+    {k:'name', l:'Ngân hàng / tên tài khoản hoặc sổ', t:'text'},
+    {k:'type', l:'Loại tiền gửi', t:'select', o: TYPE_LABEL},
     {k:'principal', l:function(r){ return r.type === 'DEMAND' ? 'Số dư hiện tại (₫)' : 'Số tiền gốc (₫)'; }, t:'number'},
-    {k:'rate', l:function(r){ return r.type === 'DEMAND' ? 'Lãi suất (%/năm) - tùy chọn, chỉ để ước tính, không cộng vào số dư' : 'Lãi suất (%/năm)'; }, t:'number', step:'0.01'},
+    {k:'rate', l:function(r){ return r.type === 'DEMAND' ? 'Lãi suất (%/năm, tùy chọn; chỉ ước tính, chưa cộng vào số dư)' : 'Lãi suất (%/năm)'; }, t:'number', step:'0.01'},
     {k:'startDate', l:function(r){ return r.type === 'DEMAND' ? 'Ngày cập nhật số dư' : 'Ngày gửi'; }, t:'date'},
     {k:'termMonths', l:'Kỳ hạn (tháng)', t:'number', hideIf:function(r){ return r.type === 'DEMAND'; }},
-    {k:'schedule', l:'Lịch trả lãi thực tế (tùy chọn). Mỗi dòng: ngày + số tiền, VD: 02/04/2026 6.575.342. Dòng cuối là ngày đáo hạn (có thể gồm cả gốc). Chỉ ghi ngày thì app tự tính lãi theo số ngày. Để trống = tính theo công thức gốc × lãi suất / 12', t:'textarea', hideIf:function(r){ return r.type !== 'TERM_MONTHLY'; }},
+    {k:'schedule', l:'Lịch thanh toán theo ngân hàng (tùy chọn). Mỗi dòng: ngày và số tiền, ví dụ 02/04/2026 6.575.342. Ngày cuối là ngày đáo hạn; số tiền có thể gồm cả gốc. Nếu chỉ nhập ngày, lãi được ước tính theo số ngày. Để trống để tính lãi hằng tháng theo công thức gốc × lãi suất / 12.', t:'textarea', hideIf:function(r){ return r.type !== 'TERM_MONTHLY'; }},
     {k:'status', l:'Trạng thái', t:'select', o:{active:'Đang gửi', closed:'Đã tất toán'}},
     {k:'note', l:'Ghi chú', t:'text'} ],
     def: function(){ return {type:'TERM_END', status:'active', startDate:S.today, termMonths:12}; } },
   tx: { title: 'Giao dịch đầu tư', fields: [
-    {k:'date', l:'Ngày', t:'date'},
-    {k:'symbol', l:'Mã (VD: VNM, E1VFVN30, DCDS)', t:'text'},
+    {k:'date', l:'Ngày giao dịch', t:'date'},
+    {k:'symbol', l:'Mã tài sản (ví dụ: VNM, E1VFVN30, DCDS)', t:'text'},
     {k:'assetType', l:'Loại tài sản', t:'select', o: ASSET_LABEL},
-    {k:'side', l:'Mua / Bán', t:'select', o:{BUY:'Mua', SELL:'Bán'}},
+    {k:'side', l:'Mua/Bán', t:'select', o:{BUY:'Mua', SELL:'Bán'}},
     {k:'qty', l:'Số lượng', t:'number', step:'any'},
-    {k:'currency', l:'Tiền tệ giao dịch', t:'select', o: CUR_LABEL},
-    {k:'fxRate', l:'Tỷ giá: 1 đơn vị ngoại tệ = ? ₫ (tại thời điểm giao dịch)', t:'number', step:'any', hideIf:function(r){ return !r.currency || r.currency === 'VND'; }},
+    {k:'currency', l:'Đồng tiền giao dịch', t:'select', o: CUR_LABEL},
+    {k:'fxRate', l:'Tỷ giá tại thời điểm giao dịch (₫ cho 1 đơn vị ngoại tệ)', t:'number', step:'any', hideIf:function(r){ return !r.currency || r.currency === 'VND'; }},
     {k:'price', l:'Giá mỗi đơn vị (theo tiền tệ đã chọn)', t:'number', step:'any'},
-    {k:'fee', l:'Phí giao dịch (theo tiền tệ đã chọn) - thuế bán tự tính', t:'number'},
+    {k:'fee', l:'Phí giao dịch (theo đồng tiền đã chọn); thuế bán được tính tự động', t:'number'},
     {k:'note', l:'Ghi chú', t:'text'} ],
     def: function(){ return {date:S.today, assetType:'STOCK', side:'BUY', currency:'VND', fee:0}; } },
   salary: { title: 'Lương tháng', fields: [
     {k:'month', l:'Tháng (hoặc từ tháng)', t:'month'},
-    {k:'endMonth', l:'Đến tháng (để trống = chỉ 1 tháng). Tháng đã có sẽ bị ghi đè; thưởng sẽ lặp lại ở mọi tháng nên chỉ nhập thưởng khi áp dụng 1 tháng', t:'month', hideIf:function(r){ return !!r.id; }},
-    {k:'base', l:'Lương hợp đồng + phụ cấp tính BH (₫)', t:'number'},
-    {k:'allowance', l:'Phụ cấp chịu thuế, không đóng BH (₫)', t:'number'},
+    {k:'endMonth', l:'Đến hết tháng (để trống: một tháng). Dữ liệu của tháng đã có sẽ bị ghi đè; tiền thưởng được lặp lại trong mọi tháng đã chọn.', t:'month', hideIf:function(r){ return !!r.id; }},
+    {k:'base', l:'Lương theo hợp đồng và phụ cấp tính đóng bảo hiểm (₫)', t:'number'},
+    {k:'allowance', l:'Phụ cấp chịu thuế, không tính đóng bảo hiểm (₫)', t:'number'},
     {k:'bonus', l:'Thưởng (₫)', t:'number'},
-    {k:'exempt', l:'Thu nhập miễn thuế, VD: ăn trưa trong mức quy định (₫)', t:'number'},
+    {k:'exempt', l:'Thu nhập miễn thuế (₫)', t:'number'},
     {k:'dependents', l:'Số người phụ thuộc', t:'number'},
-    {k:'otherDeduction', l:'Giảm trừ khác (từ thiện, hưu trí tự nguyện...) (₫)', t:'number'},
-    {k:'insBase', l:'Lương đóng BH (để trống = lương hợp đồng)', t:'number'},
+    {k:'otherDeduction', l:'Giảm trừ khác (₫; ví dụ: từ thiện, hưu trí tự nguyện)', t:'number'},
+    {k:'insBase', l:'Lương làm căn cứ đóng bảo hiểm (₫; để trống thì dùng lương theo hợp đồng và phụ cấp tính đóng bảo hiểm)', t:'number'},
     {k:'note', l:'Ghi chú', t:'text'} ],
     def: function(){
       // Có sẵn tháng trước thì điền sẵn số liệu của tháng gần nhất; tháng mặc định là tháng kế tiếp
@@ -525,24 +525,24 @@ var FORMS = {
     } },
   period: { title: 'Giai đoạn áp dụng', fields: [
     {k:'from', l:'Áp dụng từ tháng', t:'month'},
-    {k:'to', l:'Đến hết tháng (để trống = áp dụng mãi cho đến khi có giai đoạn khác đổi cùng tham số)', t:'month'},
+    {k:'to', l:'Đến hết tháng (để trống: không giới hạn; giai đoạn mới hơn được ưu tiên)', t:'month'},
     {k:'key', l:'Tham số thay đổi', t:'select', o:function(){ var o = {}; S.configInfo.forEach(function(i){ o[i.key] = i.key + ' — ' + i.desc; }); return o; }},
-    {k:'value', l:'Giá trị mới (số; riêng biểu thuế/lương tối thiểu vùng nhập đúng định dạng ở bảng Cài đặt)', t:'text'},
+    {k:'value', l:'Giá trị mới (tuân theo định dạng của tham số trong Cài đặt)', t:'text'},
     {k:'note', l:'Ghi chú', t:'text'} ],
     def: function(){ return {from: S.today.slice(0,7), key: S.configInfo[0].key}; } },
   expense: { title: 'Ngân sách khoản chi', fields: [
-    {k:'name', l:'Khoản chi (VD: Utility, Con cái, Others)', t:'text'},
-    {k:'amount', l:'Ngân sách mỗi tháng (₫)', t:'number', step:'any'},
-    {k:'from', l:'Áp dụng từ tháng (trống = từ đầu)', t:'month'},
-    {k:'to', l:'Đến hết tháng (trống = không giới hạn)', t:'month'},
-    {k:'status', l:'Trạng thái', t:'select', o:{active:'Đang tính', paused:'Tạm dừng (không tính)'}},
-    {k:'note', l:'Ghi chú (VD: Điện, nước, internet)', t:'text'} ],
+    {k:'name', l:'Tên khoản chi (ví dụ: Điện, nước, Con cái, Khác)', t:'text'},
+    {k:'amount', l:'Ngân sách hằng tháng (₫)', t:'number', step:'any'},
+    {k:'from', l:'Áp dụng từ tháng (để trống: từ đầu)', t:'month'},
+    {k:'to', l:'Đến hết tháng (để trống: không giới hạn)', t:'month'},
+    {k:'status', l:'Trạng thái', t:'select', o:{active:'Đang áp dụng', paused:'Tạm dừng'}},
+    {k:'note', l:'Ghi chú (ví dụ: điện, nước, Internet)', t:'text'} ],
     def: function(){ return {status:'active', from: S.today.slice(0, 4) + '-01'}; } },
   price: { title: 'Giá hiện tại', fields: [
-    {k:'symbol', l:'Mã', t:'text'},
-    {k:'price', l:'Giá hiện tại nhập tay (₫). Có thể để trống nếu dùng giá tự động bên dưới', t:'number', step:'any'},
-    {k:'auto', l:'Giá tự động: mã Google Finance, VD: NASDAQ:NXPI (cổ phiếu nước ngoài). Để trống = nhập tay. Cổ phiếu HOSE/HNX và chứng chỉ quỹ Việt Nam thường không có, hãy nhập tay', t:'text'},
-    {k:'fx', l:'Tiền tệ của mã này (USD...). Giá tự động được quy đổi sang ₫ theo tỷ giá Google; bảng Đầu tư sẽ hiển thị giá theo tiền tệ này', t:'select', o:{'':'VND (không quy đổi)', USD:'USD', EUR:'EUR', JPY:'JPY', SGD:'SGD', GBP:'GBP', HKD:'HKD', AUD:'AUD', CNY:'CNY', KRW:'KRW'}} ],
+    {k:'symbol', l:'Mã tài sản', t:'text'},
+    {k:'price', l:'Giá hiện tại nhập thủ công (₫). Có thể để trống nếu dùng nguồn giá tự động.', t:'number', step:'any'},
+    {k:'auto', l:'Mã Google Finance (ví dụ: NASDAQ:NXPI). Để trống nếu nhập giá thủ công. Nếu nguồn không hỗ trợ mã tài sản, hãy nhập giá thủ công.', t:'text'},
+    {k:'fx', l:'Đồng tiền gốc (ví dụ: USD). Giá tự động được quy đổi sang VND theo tỷ giá Google Finance; bảng Đầu tư hiển thị thêm giá bằng đồng tiền gốc.', t:'select', o:{'':'VND (không quy đổi)', USD:'USD', EUR:'EUR', JPY:'JPY', SGD:'SGD', GBP:'GBP', HKD:'HKD', AUD:'AUD', CNY:'CNY', KRW:'KRW'}} ],
     def: function(){ return {fx:''}; } }
 };
 
@@ -557,7 +557,7 @@ function initSymbolCombo(form){
     var f = String(filter || '').toUpperCase().trim();
     var items = syms.filter(function(x){ return !f || x.indexOf(f) >= 0; });
     list.innerHTML = items.length ? items.map(function(x){ return '<div class="cbi" data-v="' + esc(x) + '">' + esc(x) + '</div>'; }).join('')
-      : '<div class="cbe">' + (syms.length ? 'Không có mã khớp - cứ gõ để thêm mã mới' : 'Chưa có mã nào - gõ để thêm mã mới') + '</div>';
+      : '<div class="cbe">' + (syms.length ? 'Không tìm thấy mã phù hợp. Nhập mã mới nếu cần.' : 'Chưa có mã tài sản. Nhập mã mới.') + '</div>';
   }
   function open(filter){ draw(filter); list.hidden = false; }
   function close(){ list.hidden = true; }
@@ -607,7 +607,7 @@ function openForm(ent, key, preset){
       } else if (x.k === 'symbol' && (ent === 'tx' || ent === 'price') && !(ent === 'price' && key)) {
         // Ô Mã: chọn từ các mã đã có (giao dịch + bảng giá) hoặc gõ mã mới
         h += '<div class="cb"><input id="field-symbol" data-k="symbol" type="text" autocomplete="off" placeholder="Chọn mã đã có hoặc gõ mã mới" value="' + esc(v) + '">' +
-          '<button type="button" class="cbtn" tabindex="-1" aria-label="Xổ danh sách mã">▾</button><div class="cbl" hidden></div></div>';
+          '<button type="button" class="cbtn" tabindex="-1" aria-label="Mở danh sách mã tài sản">▾</button><div class="cbl" hidden></div></div>';
       } else {
         h += '<input id="field-' + x.k + '" data-k="' + x.k + '" type="' + x.t + '"' + (x.step ? ' step="' + x.step + '"' : '') + (ent === 'price' && x.k === 'symbol' && key ? ' readonly' : '') + ' value="' + esc(v) + '">';
       }
@@ -619,7 +619,7 @@ function openForm(ent, key, preset){
     form.addEventListener('change', function(e){
       if (e.target.dataset.k === 'type' || e.target.dataset.k === 'currency'){ collect(); build(); }
     });
-    $('fc').onclick = function(){ $('dlg').close(); toast('Đã hủy, không lưu thay đổi', 'info'); };
+    $('fc').onclick = function(){ $('dlg').close(); toast('Đã hủy. Không lưu thay đổi.', 'info'); };
     form.onsubmit = function(ev){
       ev.preventDefault(); collect();
       $('ferr').textContent = '';
@@ -627,7 +627,7 @@ function openForm(ent, key, preset){
       if (ent === 'salary' && !rec.id && rec.endMonth) {
         var end = rec.endMonth; delete rec.endMonth;
         p = call('saveSalaryRange', {record: rec, endMonth: end}).then(function(r){
-          ok('Đã lưu ' + r.total + ' tháng (' + r.created + ' mới, ' + r.updated + ' ghi đè)');
+          ok('Đã lưu ' + r.total + ' tháng (' + r.created + ' tháng mới, ' + r.updated + ' tháng được cập nhật)');
         });
       } else {
         delete rec.endMonth;
@@ -640,7 +640,7 @@ function openForm(ent, key, preset){
         .then(function(){
           // Lấy giá tự động chạy riêng sau khi đã lưu xong, không giữ form lại
           if (ent === 'price' && String(rec.auto || '').trim()) {
-            toast('Đang lấy giá ' + rec.symbol + ' từ Google Finance (có thể mất vài giây)...', 'info');
+            toast('Đang cập nhật giá ' + rec.symbol + ' từ Google Finance (có thể mất vài giây)...', 'info');
             return call('refreshPrices', {symbol: rec.symbol}).then(function(r){ reportRefresh(r); return load(); })
               .catch(function(e){ bad('Không lấy được giá tự động: ' + e.message); });
           }
@@ -658,17 +658,17 @@ function openForm(ent, key, preset){
 function reportRefresh(r){
   var fail = (r.results || []).filter(function(x){ return !x.ok; });
   if (r.updated) ok('Đã cập nhật giá tự động ' + r.updated + ' mã');
-  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Đang dùng giá nhập tay / giá giao dịch gần nhất.', 'warn');
-  if (r.busy) { toast('Đang có một lần lấy giá khác chạy, hãy thử lại sau ít giây.', 'info'); return; }
-  if (!r.updated && !fail.length) toast('Chưa có mã nào đặt giá tự động. Bấm "Sửa giá" hoặc "Giá tự động" ở dòng cổ phiếu để thiết lập.', 'info');
+  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Đang dùng giá nhập thủ công / giá giao dịch gần nhất.', 'warn');
+  if (r.busy) { toast('Đang cập nhật giá tự động. Hãy thử lại sau vài giây.', 'info'); return; }
+  if (!r.updated && !fail.length) toast('Chưa thiết lập nguồn giá tự động cho mã nào. Bấm "Sửa giá" hoặc "Giá tự động" ở dòng tài sản để thiết lập.', 'info');
 }
 function refreshPricesUi(btn){
-  busy(btn, 'Đang lấy giá...', call('refreshPrices').then(function(r){ reportRefresh(r); return load(); }))
+  busy(btn, 'Đang cập nhật giá...', call('refreshPrices').then(function(r){ reportRefresh(r); return load(); }))
     .catch(function(e){ bad(e.message); });
 }
 
 function del(ent, key){
-  askConfirm('Bản ghi này sẽ bị xóa vĩnh viễn khỏi Google Sheet. Bạn chắc chắn chứ?', 'Xóa', 'Xóa bản ghi?').then(function(yes){
+  askConfirm('Bản ghi này sẽ bị xóa vĩnh viễn khỏi bảng tính Google Sheets. Bạn có muốn tiếp tục không?', 'Xóa', 'Xóa bản ghi?').then(function(yes){
     if (!yes) return;
     toast('Đang xóa...', 'info');
     call('remove', {entity: ent, key: key}).then(function(){ ok('Đã xóa bản ghi'); return load(); }).catch(function(e){ bad(e.message); });
@@ -716,13 +716,13 @@ function mdLite(t){
 function drawAi(){
   var box = $('aiBox'); if (!box) return;
   var ready = !!(S && S.aiReady);
-  var h = '<h3>Phân tích sức khỏe tài chính (AI)</h3>' +
-    '<div class="sub" style="margin-bottom:10px">AI đọc số liệu tổng hợp của bạn (tổng tài sản, phân bổ, lãi suất, lương...) rồi nhận xét điểm mạnh, rủi ro và gợi ý. Không gửi tên sổ, mã cổ phiếu hay ghi chú.</div>';
-  if (!ready) h += '<div class="note">Chưa cấu hình khóa API nên chưa dùng được. Xem mục "Phân tích bằng AI" trong README.</div>';
+  var h = '<h3>Phân tích sức khỏe tài chính bằng AI</h3>' +
+    '<div class="sub" style="margin-bottom:10px">AI phân tích số liệu tổng hợp về tài sản, thu nhập và chi tiêu. Dữ liệu gửi đi có thể gồm tên khoản chi và số tiền; không gồm tên sổ tiết kiệm, mã tài sản hoặc ghi chú từ bảng tính.</div>';
+  if (!ready) h += '<div class="note">Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README để bật tính năng này.</div>';
   h += '<button class="btn" data-act="ai"' + (ready ? '' : ' disabled') + '>✨ ' + (AIR ? 'Phân tích lại' : 'Phân tích ngay') + '</button>';
   if (AIR){
     h += '<div class="aitext" style="margin-top:12px">' + mdLite(AIR.text) + '</div>' +
-      '<div class="sub" style="margin-top:10px">Phân tích lúc ' + esc(AIR.at) + ' · ' + esc(AIR.provider) + ' / ' + esc(AIR.model) + '. Nhận xét tham khảo từ AI, không phải tư vấn tài chính chuyên nghiệp.</div>' +
+      '<div class="sub" style="margin-top:10px">Thời điểm phân tích: ' + esc(AIR.at) + ' · ' + esc(AIR.provider) + ' / ' + esc(AIR.model) + '. Nhận xét tham khảo từ AI, không phải tư vấn tài chính chuyên nghiệp.</div>' +
       '<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Dữ liệu đã gửi cho AI</summary><pre class="aipre">' + esc(JSON.stringify(AIR.summary, null, 1)) + '</pre></details>';
   }
   box.innerHTML = h;
@@ -730,20 +730,20 @@ function drawAi(){
 
 // ---- Chat với AI ----
 var CHAT = [], chatBusy = false, chatDraft = '';
-var CHAT_SUGGEST = ['Tiền không kỳ hạn của tôi đủ chi tiêu khoảng mấy tháng?', 'Tháng này tôi đang chi vượt khoản nào?', 'Tôi nên làm gì với các sổ sắp đáo hạn?', 'Danh mục của tôi có đang quá tập trung không?'];
+var CHAT_SUGGEST = ['Tiền gửi không kỳ hạn đủ chi trả khoảng bao nhiêu tháng?', 'Tháng này tôi vượt ngân sách ở khoản nào?', 'Tôi nên làm gì với các sổ sắp đáo hạn?', 'Danh mục của tôi có đang quá tập trung không?'];
 function drawChat(){
   var box = $('chatBox'); if (!box) return;
   var ready = !!(S && S.aiReady);
   var h = '<div class="row" style="margin:0"><h3 style="margin:0">Hỏi đáp với AI</h3>' + (CHAT.length ? '<button class="btn ghost" id="chatClear" type="button">Xóa cuộc trò chuyện</button>' : '') + '</div>' +
-    '<div class="sub" style="margin-top:4px">Hỏi về tài sản, tiết kiệm, đầu tư, lương, chi tiêu của bạn. AI dùng số liệu tổng hợp mới nhất (không có tên sổ hay mã cổ phiếu), cuộc trò chuyện chỉ nằm trên trang này và mất khi tải lại.</div>';
-  if (!ready) h += '<div class="note" style="margin-top:8px">Chưa cấu hình khóa API nên chưa dùng được. Xem mục "Phân tích bằng AI" trong README.</div>';
+    '<div class="sub" style="margin-top:4px">Hỏi về tài sản, tiết kiệm, đầu tư, thu nhập và chi tiêu. Nội dung câu hỏi, tối đa 12 tin nhắn gần nhất và số liệu tổng hợp (có thể gồm tên khoản chi) được gửi cho AI. Lịch sử trên trang sẽ mất khi tải lại.</div>';
+  if (!ready) h += '<div class="note" style="margin-top:8px">Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README để bật tính năng này.</div>';
   if (!CHAT.length && ready) h += '<div class="chips">' + CHAT_SUGGEST.map(function(q, i){ return '<button type="button" data-q="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>';
   if (CHAT.length || chatBusy){
     h += '<div class="chat" id="chatList" aria-live="polite">' + CHAT.map(function(m){
       return m.role === 'user' ? '<div class="msg u">' + esc(m.text) + '</div>' : '<div class="msg a aitext">' + mdLite(m.text) + '</div>';
     }).join('') + (chatBusy ? '<div class="msg a typing"><span class="sub">AI đang trả lời<span class="dots"></span></span></div>' : '') + '</div>';
   }
-  h += '<div class="chatform"><textarea id="chatIn" rows="1" placeholder="Nhập câu hỏi... (Enter để gửi, Shift+Enter xuống dòng)"' + (ready ? '' : ' disabled') + '>' + esc(chatDraft) + '</textarea>' +
+  h += '<div class="chatform"><textarea id="chatIn" rows="1" placeholder="Nhập câu hỏi… (Enter để gửi, Shift+Enter để xuống dòng)"' + (ready ? '' : ' disabled') + '>' + esc(chatDraft) + '</textarea>' +
     '<button class="btn" id="chatSend" type="button"' + (ready && !chatBusy ? '' : ' disabled') + '>Gửi</button></div>' +
     '<div class="sub" style="margin-top:6px">Câu trả lời của AI chỉ mang tính tham khảo, không phải tư vấn tài chính chuyên nghiệp.</div>';
   box.innerHTML = h;
@@ -788,7 +788,7 @@ function simChart(r){
   function X(i){ return n > 1 ? L + pw * i / (n - 1) : L + pw / 2; }
   function Y(v){ return T + ph - (v - lo) / (hi - lo) * ph; }
   function path(a){ return a.map(function(v, i){ return (i ? 'L' : 'M') + X(i) + ' ' + Y(v); }).join(''); }
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;overflow:visible" role="img" aria-label="Tiền khả dụng theo tháng: giữ nguyên so với kịch bản">';
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;overflow:visible" role="img" aria-label="Số dư tiền khả dụng theo tháng: giữ nguyên so với kịch bản">';
   for (var t = 0; t <= 4; t++){
     var v = lo + (hi - lo) * t / 4, y = Y(v);
     svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#e5e7eb"/><text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="#6b7280">' + trFmt(v) + '</text>';
@@ -805,30 +805,30 @@ function simChart(r){
     svg += '<rect x="' + (X(i) - w / 2) + '" y="' + T + '" width="' + w + '" height="' + ph + '" fill="transparent"><title>' + esc(m) + '&#10;Giữ nguyên: ' + vnd(r.base[i]) + '&#10;Kịch bản: ' + vnd(r.scn[i]) + '</title></rect>';
   });
   return '<div class="legend" style="margin:8px 0 4px"><span><i class="dot" style="background:#6b7280"></i> Giữ nguyên như hiện tại</span> <span><i class="dot" style="background:#2563eb"></i> Theo kịch bản</span>' +
-    (lo < 0 ? ' <span><i class="dot" style="background:#dc2626"></i> Chạm mức âm</span>' : '') + '</div><div class="chart-scroll" role="region" aria-label="Biểu đồ dòng tiền, cuộn ngang để xem thêm" tabindex="0">' + svg + '</svg></div>';
+    (lo < 0 ? ' <span><i class="dot" style="background:#dc2626"></i> Số dư âm</span>' : '') + '</div><div class="chart-scroll" role="region" aria-label="Biểu đồ dòng tiền, cuộn ngang để xem thêm" tabindex="0">' + svg + '</svg></div>';
 }
 function drawSim(){
   var box = $('simBox'); if (!box) return;
   var ready = !!(S && S.aiReady), R = SIM.res;
-  var h = '<h3>Mô phỏng "nếu…" (AI)</h3>' +
-    '<div class="sub" style="margin-bottom:10px">Mô tả một tình huống bằng lời. AI chuyển thành các giả định, app tự tính lại dòng tiền (lương, lãi, đáo hạn, chi tiêu) cho tiền khả dụng, rồi AI diễn giải. Con số do app tính, AI không tự bịa số.</div>';
-  if (!ready) h += '<div class="note">Chưa cấu hình khóa API nên chưa dùng được. Xem mục "Phân tích bằng AI" trong README.</div>';
+  var h = '<h3>Mô phỏng kịch bản tài chính bằng AI</h3>' +
+    '<div class="sub" style="margin-bottom:10px">Mô tả tình huống muốn mô phỏng. Mô tả và kết quả tổng hợp được gửi cho AI để phân tích; các phép tính dòng tiền do ứng dụng thực hiện. Kiểm tra giả định trước khi sử dụng kết quả.</div>';
+  if (!ready) h += '<div class="note">Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README để bật tính năng này.</div>';
   if (!R && ready) h += '<div class="chips">' + SIM_EG.map(function(q, i){ return '<button type="button" data-sq="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>';
-  h += '<div class="chatform"><textarea id="simIn" rows="2" maxlength="600" placeholder="VD: nếu tôi nghỉ việc 6 tháng... (Enter để chạy, Shift+Enter xuống dòng)"' + (ready ? '' : ' disabled') + '>' + esc(SIM.text) + '</textarea>' +
+  h += '<div class="chatform"><textarea id="simIn" rows="2" maxlength="600" placeholder="Ví dụ: nghỉ việc 6 tháng… (Enter để mô phỏng, Shift+Enter để xuống dòng)"' + (ready ? '' : ' disabled') + '>' + esc(SIM.text) + '</textarea>' +
     '<button class="btn" id="simGo" type="button"' + (ready && !SIM.busy ? '' : ' disabled') + '>' + (SIM.busy ? 'Đang tính...' : 'Mô phỏng') + '</button></div>';
-  if (SIM.busy) h += '<div class="chat"><div class="msg a typing"><span class="sub">Đang hiểu kịch bản và tính toán<span class="dots"></span></span></div></div>';
+  if (SIM.busy) h += '<div class="chat"><div class="msg a typing"><span class="sub">Đang phân tích kịch bản và tính toán<span class="dots"></span></span></div></div>';
   if (R && !SIM.busy){
     var st = R.result.stats, d = st.diffEnd;
     h += '<div style="margin-top:14px"><div class="sub" style="margin-bottom:6px">Kịch bản: <b>' + esc(R.question) + '</b></div>' +
       '<div class="sc-stats">' +
-      '<div><div class="sub">Tiền khả dụng hiện tại</div><div class="v">' + vnd(st.startCash) + '</div></div>' +
-      '<div><div class="sub">Cuối kỳ, giữ nguyên (' + esc(R.result.months[R.result.months.length - 1]) + ')</div><div class="v">' + vnd(st.endBase) + '</div></div>' +
-      '<div><div class="sub">Cuối kỳ, theo kịch bản</div><div class="v ' + cls(st.endScn) + '">' + vnd(st.endScn) + '</div><div class="sub ' + cls(d) + '">' + (d >= 0 ? '+' : '-') + vnd(Math.abs(d)) + ' so với giữ nguyên</div></div>' +
-      '<div><div class="sub">Thấp nhất theo kịch bản</div><div class="v ' + cls(st.minScn.value) + '">' + vnd(st.minScn.value) + '</div><div class="sub">tháng ' + esc(st.minScn.month) + '</div></div></div>';
-    if (st.firstNegScn) h += '<div class="note" style="background:#fef2f2;border-color:#fecaca;color:#7f1d1d">Theo kịch bản này, tiền khả dụng chạm mức âm từ tháng <b>' + esc(st.firstNegScn) + '</b>' + (st.firstNegBase ? '' : ' (trong khi nếu giữ nguyên thì không)') + '.</div>';
+      '<div><div class="sub">Số dư tiền khả dụng hiện tại</div><div class="v">' + vnd(st.startCash) + '</div></div>' +
+      '<div><div class="sub">Số dư cuối kỳ, giữ nguyên (' + esc(R.result.months[R.result.months.length - 1]) + ')</div><div class="v">' + vnd(st.endBase) + '</div></div>' +
+      '<div><div class="sub">Số dư cuối kỳ, theo kịch bản</div><div class="v ' + cls(st.endScn) + '">' + vnd(st.endScn) + '</div><div class="sub ' + cls(d) + '">' + (d >= 0 ? '+' : '-') + vnd(Math.abs(d)) + ' so với giữ nguyên</div></div>' +
+      '<div><div class="sub">Số dư thấp nhất theo kịch bản</div><div class="v ' + cls(st.minScn.value) + '">' + vnd(st.minScn.value) + '</div><div class="sub">tháng ' + esc(st.minScn.month) + '</div></div></div>';
+    if (st.firstNegScn) h += '<div class="note" style="background:#fef2f2;border-color:#fecaca;color:#7f1d1d">Theo kịch bản này, số dư tiền khả dụng chuyển sang âm từ tháng <b>' + esc(st.firstNegScn) + '</b>' + (st.firstNegBase ? '' : ' (trong khi nếu giữ nguyên thì không)') + '.</div>';
     h += simChart(R.result);
     h += '<div class="aitext" style="margin-top:12px">' + mdLite(R.text) + '</div>' +
-      '<details style="margin-top:10px"><summary class="sub" style="cursor:pointer">Giả định đã dùng (kiểm tra AI có hiểu đúng ý bạn không)</summary><ul class="aitext">' +
+      '<details style="margin-top:10px"><summary class="sub" style="cursor:pointer">Giả định của kịch bản (kiểm tra trước khi sử dụng kết quả)</summary><ul class="aitext">' +
       R.assumptions.map(function(a){ return '<li><b>' + esc(a) + '</b></li>'; }).join('') + R.result.assumptions.map(function(a){ return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></details>' +
       '<div class="sub" style="margin-top:8px">Mô phỏng ' + esc(R.provider) + ' / ' + esc(R.model) + '. Chỉ mang tính tham khảo, không phải tư vấn tài chính chuyên nghiệp.</div></div>';
   }
@@ -851,41 +851,41 @@ function runSim(){
 
 function demandSub(d){
   var a = d.demandAccounts || [];
-  if (!a.length) return 'Chưa có tài khoản - thêm ở tab Tiết kiệm';
+  if (!a.length) return 'Chưa có tài khoản. Thêm trong Tiết kiệm.';
   var oldest = 0; a.forEach(function(x){ var n = daysAgo(x.updated); if (n !== null && n > oldest) oldest = n; });
   return a.length + ' tài khoản · ' + (oldest > 30 ? '<span class="warn">số dư cũ nhất cập nhật ' + oldest + ' ngày trước</span>' : (oldest <= 0 ? 'cập nhật hôm nay' : 'cập nhật cũ nhất ' + oldest + ' ngày trước'));
 }
 function rDash(){
   var d = S.dashboard, tot = d.totalAssets || 1;
   var colors = {DEMAND:'#38bdf8', TERM_END:'#2563eb', TERM_MONTHLY:'#6366f1', INV:'#14976b'};
-  var parts = [['Tiết kiệm không kỳ hạn', d.savingsByType.DEMAND, colors.DEMAND], ['Tiết kiệm lãi cuối kỳ', d.savingsByType.TERM_END, colors.TERM_END],
-               ['Tiết kiệm lãi hàng tháng', d.savingsByType.TERM_MONTHLY, colors.TERM_MONTHLY], ['Đầu tư', d.investValue, colors.INV]];
+  var parts = [['Tiền gửi không kỳ hạn', d.savingsByType.DEMAND, colors.DEMAND], ['Có kỳ hạn – lãi cuối kỳ', d.savingsByType.TERM_END, colors.TERM_END],
+               ['Có kỳ hạn – lãi hằng tháng', d.savingsByType.TERM_MONTHLY, colors.TERM_MONTHLY], ['Đầu tư', d.investValue, colors.INV]];
   var invPct = d.investCost > 0 ? d.investUnrealized / d.investCost * 100 : 0;
   var h = '<div class="dash">' +
     '<div class="card hero"><h3>Tổng tài sản</h3><div class="big">' + vnd(d.totalAssets) + '</div><div class="sub">Tiết kiệm + đầu tư (giá trị hiện tại)</div><div class="hero-actions"><button class="btn ghost" data-go="sav">Xem tiết kiệm</button><button class="btn ghost" data-go="inv">Xem đầu tư</button></div></div>' +
     '<div class="card allocation"><h3>Phân bổ tài sản</h3><div class="stack" role="img" aria-label="Tỷ trọng các loại tài sản">' +
     parts.map(function(p){ return '<div style="width:' + (p[1] / tot * 100) + '%;background:' + p[2] + '" title="' + esc(p[0]) + '"></div>'; }).join('') + '</div><div class="allocation-list">' +
     parts.map(function(p){ return '<div class="allocation-item"><span><i class="dot" style="background:' + p[2] + '"></i>' + esc(p[0]) + '</span><b>' + vnd(p[1]) + ' <span class="sub">(' + (p[1] / tot * 100).toFixed(1) + '%)</span></b></div>'; }).join('') + '</div></div>' +
-    card('Tiền không kỳ hạn', vnd(d.demandBalance), demandSub(d)) +
-    card('Tiết kiệm có kỳ hạn', vnd(d.termValue), 'Gốc ' + vnd(d.termPrincipal) + ' · lãi tạm tính ' + vnd(d.termValue - d.termPrincipal)) +
+    card('Tiền gửi không kỳ hạn', vnd(d.demandBalance), demandSub(d)) +
+    card('Tiền gửi có kỳ hạn', vnd(d.termValue), 'Gốc ' + vnd(d.termPrincipal) + ' · lãi tích lũy ước tính ' + vnd(d.termValue - d.termPrincipal)) +
     runwayCard() +
-    '<div class="card span2"><h3>Đầu tư</h3><div class="invrow"><div><div class="big">' + vnd(d.investValue) + '</div><div class="sub">Vốn ' + vnd(d.investCost) + '</div></div>' +
-    '<div class="invstats"><div><div class="sub">Lãi/lỗ chưa chốt</div><div class="mid ' + cls(d.investUnrealized) + '">' + (d.investUnrealized >= 0 ? '+' : '') + vnd(d.investUnrealized) + ' <span class="sub">(' + (invPct >= 0 ? '+' : '') + pct(invPct) + ')</span></div></div>' +
-    '<div><div class="sub">Lãi/lỗ đã chốt</div><div class="mid ' + cls(d.investRealized) + '">' + vnd(d.investRealized) + '</div></div></div></div></div>' +
+    '<div class="card span2"><h3>Đầu tư</h3><div class="invrow"><div><div class="big">' + vnd(d.investValue) + '</div><div class="sub">Giá vốn ' + vnd(d.investCost) + '</div></div>' +
+    '<div class="invstats"><div><div class="sub">Lãi/lỗ chưa thực hiện</div><div class="mid ' + cls(d.investUnrealized) + '">' + (d.investUnrealized >= 0 ? '+' : '') + vnd(d.investUnrealized) + ' <span class="sub">(' + (invPct >= 0 ? '+' : '') + pct(invPct) + ')</span></div></div>' +
+    '<div><div class="sub">Lãi/lỗ đã thực hiện</div><div class="mid ' + cls(d.investRealized) + '">' + vnd(d.investRealized) + '</div></div></div></div></div>' +
     '</div>';
   h += incomingCard();
   h += '<div class="grid">';
-  h += card('Lương lũy kế năm ' + S.today.slice(0,4) + ' (đến tháng ' + S.today.slice(5,7) + ')', vnd(d.ytd.net) + ' net',
-    'Gross ' + vnd(d.ytd.gross) + ' · BH ' + vnd(d.ytd.ins) + ' · thuế ' + vnd(d.ytd.tax) +
-    (d.yearPlan.future > 0 ? '<br>Dự kiến cả năm (thêm ' + d.yearPlan.future + ' tháng chưa tới): ' + vnd(d.yearPlan.net) + ' net' : ''));
+  h += card('Thu nhập thực nhận lũy kế năm ' + S.today.slice(0,4) + ' (đến tháng ' + S.today.slice(5,7) + ')', vnd(d.ytd.net),
+    'Trước thuế, bảo hiểm: ' + vnd(d.ytd.gross) + ' · bảo hiểm ' + vnd(d.ytd.ins) + ' · thuế ' + vnd(d.ytd.tax) +
+    (d.yearPlan.future > 0 ? '<br>Dự kiến cả năm (thêm ' + d.yearPlan.future + ' tháng chưa tới): ' + vnd(d.yearPlan.net) + ' thực nhận' : ''));
   h += '<div class="card"><h3>Lương 12 tháng gần nhất</h3>';
   if (!d.salarySeries.length) h += '<div class="sub">Chưa có dữ liệu lương.</div>';
   else {
     var mx = Math.max.apply(null, d.salarySeries.map(function(s){ return s.net + s.tax + s.ins; })) || 1;
     h += '<div class="bars">' + d.salarySeries.map(function(s){
       var H = function(v){ return (v / mx * 100) + '%'; };
-      return '<div class="b"><div class="col" style="height:100%;justify-content:flex-end"><div style="height:' + H(s.tax) + ';background:#dc2626" title="Thuế ' + vnd(s.tax) + '"></div><div style="height:' + H(s.ins) + ';background:#f59e0b" title="BH ' + vnd(s.ins) + '"></div><div style="height:' + H(s.net) + ';background:#16a34a" title="Net ' + vnd(s.net) + '"></div></div>' + esc(s.month.slice(5)) + '</div>';
-    }).join('') + '</div><div class="legend"><span><i class="dot" style="background:#16a34a"></i>Net</span><span><i class="dot" style="background:#f59e0b"></i>Bảo hiểm</span><span><i class="dot" style="background:#dc2626"></i>Thuế</span></div>';
+      return '<div class="b"><div class="col" style="height:100%;justify-content:flex-end"><div style="height:' + H(s.tax) + ';background:#dc2626" title="Thuế ' + vnd(s.tax) + '"></div><div style="height:' + H(s.ins) + ';background:#f59e0b" title="Bảo hiểm ' + vnd(s.ins) + '"></div><div style="height:' + H(s.net) + ';background:#16a34a" title="Thực nhận ' + vnd(s.net) + '"></div></div>' + esc(s.month.slice(5)) + '</div>';
+    }).join('') + '</div><div class="legend"><span><i class="dot" style="background:#16a34a"></i>Thực nhận</span><span><i class="dot" style="background:#f59e0b"></i>Bảo hiểm</span><span><i class="dot" style="background:#dc2626"></i>Thuế</span></div>';
   }
   h += '</div></div>';
   $('t-dash').innerHTML = h;
@@ -916,11 +916,11 @@ function drawIncoming(){
   var box = $('incBox'); if (!box) return;
   var inc = S.dashboard.incoming, max = inc.horizon;
   var h = '<div class="row" style="margin:0 0 8px"><h3 id="incTitle" style="margin:0"></h3><div class="seg">' +
-    '<button type="button" data-im="days" class="' + (INC.mode === 'days' ? 'on' : '') + '">Trong vòng … ngày</button>' +
-    '<button type="button" data-im="date" class="' + (INC.mode === 'date' ? 'on' : '') + '">Đến ngày cụ thể</button></div></div>';
+    '<button type="button" data-im="days" class="' + (INC.mode === 'days' ? 'on' : '') + '">Theo số ngày</button>' +
+    '<button type="button" data-im="date" class="' + (INC.mode === 'date' ? 'on' : '') + '">Đến ngày</button></div></div>';
   h += '<div class="pl" style="margin:0 0 6px">';
   if (INC.mode === 'date')
-    h += '<div style="flex:0 1 220px"><label>Nhận từ hôm nay đến hết ngày</label><input type="date" id="incDate" min="' + esc(S.today) + '" max="' + esc(isoPlus(max)) + '" value="' + esc(INC.date) + '"></div>';
+    h += '<div style="flex:0 1 220px"><label>Từ hôm nay đến hết ngày</label><input type="date" id="incDate" min="' + esc(S.today) + '" max="' + esc(isoPlus(max)) + '" value="' + esc(INC.date) + '"></div>';
   else
     h += '<div style="flex:0 1 160px"><label>Số ngày tới (1-' + max + ')</label><input type="number" id="incDays" min="1" max="' + max + '" step="1" value="' + esc(INC.days) + '"></div>' +
       '<div style="flex:1 1 auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">' + [30, 60, 90, 180, 365].map(function(d){
@@ -947,7 +947,7 @@ function drawIncomingBody(){
   var box = $('incBody'); if (!box) return;
   var inc = S.dashboard.incoming, n = incLimit(), until = isoPlus(n);
   var ev = inc.events.filter(function(e){ return e.days <= n; });
-  var title = INC.mode === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(INC.date) ? 'Tiền sắp nhận đến hết ngày ' + INC.date : 'Tiền sắp nhận trong ' + n + ' ngày tới';
+  var title = INC.mode === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(INC.date) ? 'Tiền dự kiến nhận đến hết ngày ' + INC.date : 'Tiền dự kiến nhận trong ' + n + ' ngày tới';
   $('incTitle').textContent = title;
   if (!ev.length){ box.innerHTML = '<div class="sub">Không có khoản nào sắp nhận trong khoảng này (cần có sổ có kỳ hạn hoặc dữ liệu lương).</div>'; return; }
   var T = {salary: 0, interest: 0, principal: 0};
@@ -955,9 +955,9 @@ function drawIncomingBody(){
   var all = T.salary + T.interest + T.principal;
   var h = '<div class="big">' + vnd(all) + '</div><div class="sub">Từ hôm nay đến ' + esc(until) + ' (' + n + ' ngày) · ' + ev.length + ' khoản</div>' +
     '<div class="sc-stats" style="margin:12px 0">' +
-    '<div><div class="sub">Lương net</div><div class="v">' + vnd(T.salary) + '</div></div>' +
-    '<div><div class="sub">Lãi tiết kiệm (sau thuế ' + num(inc.taxRate) + '%)</div><div class="v">' + vnd(T.interest) + '</div></div>' +
-    '<div><div class="sub">Gốc hoàn lại khi đáo hạn</div><div class="v">' + vnd(T.principal) + '</div></div></div>';
+    '<div><div class="sub">Thu nhập thực nhận</div><div class="v">' + vnd(T.salary) + '</div></div>' +
+    '<div><div class="sub">Lãi tiết kiệm (sau khấu trừ ' + num(inc.taxRate) + '%)</div><div class="v">' + vnd(T.interest) + '</div></div>' +
+    '<div><div class="sub">Gốc hoàn trả khi đáo hạn</div><div class="v">' + vnd(T.principal) + '</div></div></div>';
   // Gom các khoản trùng ngày thành một hàng; bấm vào hàng để xem chi tiết từng khoản
   var groups = [], byDate = {};
   ev.forEach(function(e){
@@ -967,7 +967,7 @@ function drawIncomingBody(){
     g.amt += e.kind === 'salary' ? e.net : e.principal + e.interest;
   });
   function itemLabel(e){
-    if (e.kind === 'salary') return 'Lương tháng ' + esc(e.month) + ' (net)' + (e.estimated ? ' <span class="badge o" title="Chưa nhập lương tháng này, ước tính theo lương tháng gần nhất không gồm thưởng">ước tính</span>' : '');
+    if (e.kind === 'salary') return 'Thu nhập tháng ' + esc(e.month) + ' (thực nhận)' + (e.estimated ? ' <span class="badge o" title="Chưa có dữ liệu lương tháng này; ước tính theo tháng gần nhất, không gồm thưởng">ước tính</span>' : '');
     if (e.kind === 'maturity') return esc(e.name) + ' <span class="sub">đáo hạn: gốc ' + vnd(e.principal) + ' + lãi ' + vnd(e.interest) + '</span>';
     return esc(e.name) + ' <span class="sub">lãi</span>';
   }
@@ -979,13 +979,13 @@ function drawIncomingBody(){
       return '<div class="kv"><span>' + head + itemLabel(g.items[0]) + '</span><span>' + vnd(g.amt) + '</span></div>';
     var sal = g.items.filter(function(e){ return e.kind === 'salary'; }), itr = g.items.filter(function(e){ return e.kind === 'interest'; }), mat = g.items.filter(function(e){ return e.kind === 'maturity'; });
     var parts = [];
-    if (sal.length) parts.push('Lương tháng ' + esc(sal[0].month) + ' (net)' + (sal[0].estimated ? ' <span class="badge o">ước tính</span>' : ''));
+    if (sal.length) parts.push('Thu nhập tháng ' + esc(sal[0].month) + ' (thực nhận)' + (sal[0].estimated ? ' <span class="badge o">ước tính</span>' : ''));
     if (itr.length) parts.push('Lãi ' + itr.length + ' sổ');
     if (mat.length) parts.push('Đáo hạn ' + mat.length + ' sổ (gốc + lãi)');
     return '<details class="incd"><summary class="kv"><span><span class="car">▸</span> ' + head + parts.join(' + ') + ' <span class="sub">(' + g.items.length + ' khoản)</span></span><span>' + vnd(g.amt) + '</span></summary>' +
       '<div class="incs">' + g.items.map(function(e){ return '<div class="kv"><span>' + itemLabel(e) + '</span><span>' + vnd(itemAmt(e)) + '</span></div>'; }).join('') + '</div></details>';
   }).join('');
-  box.innerHTML = h + '<div class="sub" style="margin-top:8px">Lãi tiết kiệm đã trừ thuế khấu trừ, gốc không bị trừ. Lương nhận vào ngày cuối tháng (rơi vào thứ 7 / chủ nhật thì lùi về thứ 6, chưa xét ngày lễ). Xem được tối đa ' + inc.horizon + ' ngày.</div>';
+  box.innerHTML = h + '<div class="sub" style="margin-top:8px">Lãi tiết kiệm đã trừ khoản khấu trừ theo cấu hình; tiền gốc không bị khấu trừ. Lương nhận vào ngày cuối tháng (nếu rơi vào thứ Bảy hoặc Chủ nhật thì lùi về thứ Sáu, chưa tính ngày lễ). Xem được tối đa ' + inc.horizon + ' ngày.</div>';
 }
 function card(t, big, sub){ return '<div class="card"><h3>' + t + '</h3><div class="big">' + big + '</div><div class="sub">' + sub + '</div></div>'; }
 function acts(ent, key){ return '<button class="lnk" data-act="edit" data-ent="' + ent + '" data-key="' + esc(key) + '">Sửa</button><button class="lnk del" data-act="del" data-ent="' + ent + '" data-key="' + esc(key) + '">Xóa</button>'; }
@@ -1009,11 +1009,11 @@ function pagerHtml(cur, total, attr){
   return h + '<button type="button" ' + attr + '="' + (cur + 1) + '"' + (cur >= total ? ' disabled' : '') + '>Sau ›</button></div>';
 }
 var SAV_COLS = [
-  {k:'name', l:'Sổ'}, {k:'type', l:'Loại'}, {k:'principal', l:'Gốc', n:1}, {k:'rate', l:'Lãi suất', n:1},
-  {k:'startDate', l:'Ngày gửi'}, {k:'maturityDate', l:'Đáo hạn'}, {k:'accrued', l:'Lãi đã tích lũy', n:1},
-  {k:'interestMid', l:'Lãi cuối kỳ / tháng', n:1}, {k:'received', l:'Lãi ước tính đã nhận', n:1}
+  {k:'name', l:'Tên sổ'}, {k:'type', l:'Loại'}, {k:'principal', l:'Tiền gốc', n:1}, {k:'rate', l:'Lãi suất/năm', n:1},
+  {k:'startDate', l:'Ngày gửi'}, {k:'maturityDate', l:'Ngày đáo hạn'}, {k:'accrued', l:'Lãi tích lũy ước tính', n:1},
+  {k:'interestMid', l:'Lãi cuối kỳ / hằng tháng', n:1}, {k:'received', l:'Lãi ước tính đã nhận', n:1}
 ];
-var SAV_EXTRA_SORT = [{k:'nextPayout', l:'Kỳ trả lãi tới (gần nhất)'}];
+var SAV_EXTRA_SORT = [{k:'nextPayout', l:'Kỳ trả lãi tiếp theo'}];
 function savStatus(s){ return s.status === 'closed' ? 'closed' : (s.calc.scheduled ? 'scheduled' : (s.calc.matured ? 'matured' : 'active')); }
 function savSortVal(s, k){
   var c = s.calc;
@@ -1061,7 +1061,7 @@ function drawSavTable(){
   var pageList = list.slice(from, from + SAV_PAGE_SIZE);
   var h = '';
   if (!list.length){
-    h = '<div class="empty">' + (termSavings().length ? 'Không có sổ nào khớp bộ lọc.' : 'Chưa có sổ tiết kiệm nào.') + '</div>';
+    h = '<div class="empty">' + (termSavings().length ? 'Không có sổ phù hợp với bộ lọc.' : 'Chưa có sổ tiết kiệm nào.') + '</div>';
   } else {
     h += '<div class="scroll"><table><thead><tr>' + SAV_COLS.map(function(c){
       var on = SAVV.sort === c.k;
@@ -1069,9 +1069,9 @@ function drawSavTable(){
     }).join('') + '<th></th></tr></thead><tbody>';
     pageList.forEach(function(s){
       var c = s.calc, closed = s.status === 'closed';
-      var st = closed ? '<span class="badge x">Tất toán</span>' : (c.scheduled ? '<span class="badge o">Chưa bắt đầu</span>' : (c.daysToMaturity === 0 ? '<span class="badge o">Đến hạn hôm nay</span>' : (c.matured ? '<span class="badge o">Quá hạn</span>' : '<span class="badge g">Đang gửi</span>')));
-      var mid = s.type === 'TERM_END' ? vnd(c.totalInterest) : (s.type === 'TERM_MONTHLY' ? (c.schedule ? 'TB ' : '') + vnd(c.monthlyInterest) + '/th' : '—');
-      h += '<tr><td><b>' + esc(s.name) + '</b> ' + st + (c.warning ? '<div class="sub neg" style="white-space:normal;max-width:260px">⚠ ' + esc(c.warning) + '</div>' : '') + '</td><td>' + esc(TYPE_LABEL[s.type] || s.type) + '</td><td class="n">' + vnd(s.principal) + '</td><td class="n">' + num(s.rate) + '%</td><td>' + esc(s.startDate) + '</td><td>' + esc(c.maturityDate || '—') + (c.daysToMaturity != null && !closed ? ' <span class="sub">(' + (c.daysToMaturity > 0 ? 'còn ' + c.daysToMaturity + ' ngày' : (c.daysToMaturity === 0 ? 'hôm nay' : 'quá hạn')) + ')</span>' : '') + '</td><td class="n">' + (closed ? '—' : vnd(c.accrued)) + '</td><td class="n">' + mid + '</td><td class="n">' + (s.type === 'TERM_MONTHLY' ? vnd(c.received) + (c.nextPayout && !closed ? '<div class="sub">Kỳ tới ' + esc(c.nextPayout) + ': ' + vnd(c.nextPayoutAmount) + '</div>' : '') : '—') + '</td><td>' + (c.schedule ? '<button class="lnk" data-act="sched" data-key="' + esc(s.id) + '">Lịch lãi</button>' : '') + acts('savings', s.id) + '</td></tr>';
+      var st = closed ? '<span class="badge x">Đã tất toán</span>' : (c.scheduled ? '<span class="badge o">Chưa đến ngày gửi</span>' : (c.daysToMaturity === 0 ? '<span class="badge o">Đáo hạn hôm nay</span>' : (c.matured ? '<span class="badge o">Đã quá ngày đáo hạn</span>' : '<span class="badge g">Đang gửi</span>')));
+      var mid = s.type === 'TERM_END' ? vnd(c.totalInterest) : (s.type === 'TERM_MONTHLY' ? (c.schedule ? 'Bình quân ' : '') + vnd(c.monthlyInterest) + '/tháng' : '—');
+      h += '<tr><td><b>' + esc(s.name) + '</b> ' + st + (c.warning ? '<div class="sub neg" style="white-space:normal;max-width:260px">⚠ ' + esc(c.warning) + '</div>' : '') + '</td><td>' + esc(TYPE_LABEL[s.type] || s.type) + '</td><td class="n">' + vnd(s.principal) + '</td><td class="n">' + num(s.rate) + '%</td><td>' + esc(s.startDate) + '</td><td>' + esc(c.maturityDate || '—') + (c.daysToMaturity != null && !closed ? ' <span class="sub">(' + (c.daysToMaturity > 0 ? 'còn ' + c.daysToMaturity + ' ngày' : (c.daysToMaturity === 0 ? 'hôm nay' : 'quá ngày đáo hạn')) + ')</span>' : '') + '</td><td class="n">' + (closed ? '—' : vnd(c.accrued)) + '</td><td class="n">' + mid + '</td><td class="n">' + (s.type === 'TERM_MONTHLY' ? vnd(c.received) + (c.nextPayout && !closed ? '<div class="sub">Kỳ tiếp theo ' + esc(c.nextPayout) + ': ' + vnd(c.nextPayoutAmount) + '</div>' : '') : '—') + '</td><td>' + (c.schedule ? '<button class="lnk" data-act="sched" data-key="' + esc(s.id) + '">Lịch thanh toán</button>' : '') + acts('savings', s.id) + '</td></tr>';
     });
     var tp = 0, ta = 0;
     list.forEach(function(s){ if (s.status !== 'closed'){ tp += Number(s.principal) || 0; ta += s.calc.accrued || 0; } });
@@ -1089,11 +1089,11 @@ function drawSavTable(){
   var ss = $('savSort'); if (ss) ss.value = SAVV.sort;
 }
 function daysAgo(d){ var a = Date.parse(S.today), b = Date.parse(d); return isNaN(a) || isNaN(b) ? null : Math.round((a - b) / 86400000); }
-// Tiền không kỳ hạn: chỉ lưu số dư hiện tại (cập nhật tay), không tính lãi vào số dư
+// Tiền gửi không kỳ hạn: chỉ lưu số dư hiện tại (cập nhật tay), không tính lãi vào số dư
 function drawDemand(){
   var box = $('savDemand'); if (!box) return;
   var list = S.savings.filter(function(s){ return s.type === 'DEMAND' && s.status !== 'closed'; });
-  var h = '<div class="row"><h2>Tiền không kỳ hạn</h2><button class="btn ghost" data-act="addDemand">+ Thêm tài khoản</button></div>';
+  var h = '<div class="row"><h2>Tiền gửi không kỳ hạn</h2><button class="btn ghost" data-act="addDemand">+ Thêm tài khoản</button></div>';
   if (!list.length) h += '<div class="empty" style="margin-bottom:16px">Chưa có tài khoản không kỳ hạn. Bấm "+ Thêm tài khoản" để nhập số dư hiện tại.</div>';
   else {
     h += '<div class="grid">' + list.map(function(s){
@@ -1101,16 +1101,16 @@ function drawDemand(){
       var when = d === null ? esc(s.startDate) : (d <= 0 ? 'hôm nay' : d + ' ngày trước');
       return '<div class="card"><h3>' + esc(s.name) + '</h3><div class="big">' + vnd(s.principal) + '</div>' +
         '<div class="sub' + (stale ? ' warn' : '') + '">Cập nhật số dư: ' + when + (stale ? ' - nên cập nhật lại' : '') + '</div>' +
-        (Number(s.rate) > 0 && s.calc.accrued > 0 ? '<div class="sub">Lãi ước tính từ lúc cập nhật: ' + vnd(s.calc.accrued) + ' (chưa cộng vào số dư)</div>' : '') +
+        (Number(s.rate) > 0 && s.calc.accrued > 0 ? '<div class="sub">Lãi ước tính từ lần cập nhật gần nhất: ' + vnd(s.calc.accrued) + ' (chưa cộng vào số dư)</div>' : '') +
         '<div style="margin-top:10px"><button class="btn" data-act="bal" data-key="' + esc(s.id) + '">Cập nhật số dư</button> ' + acts('savings', s.id) + '</div></div>';
     }).join('') + '</div>';
   }
   h += drawExpenses(list);
   box.innerHTML = h;
 }
-// Chi tiêu ước tính hàng tháng, đối chiếu với tổng số dư tiền không kỳ hạn
+// Chi tiêu ước tính hàng tháng, đối chiếu với tổng số dư tiền gửi không kỳ hạn
 var EXP_TARGET_MONTHS = 4;
-// ---------- Chi tiêu: ngân sách (ChiTieu) so với thực chi (ThucChi) ----------
+// ---------- Chi tiêu: ngân sách (ChiTieu) so với chi thực tế (ThucChi) ----------
 function shiftMonth(m, n){ var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)) - 1 + n; var d = new Date(Date.UTC(y, mo, 1)); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2); }
 function lowName(x){ return String(x || '').trim().toLowerCase(); }
 // Ngân sách hiệu lực của từng khoản trong một tháng: dòng có "từ tháng" muộn hơn thì thắng
@@ -1124,7 +1124,7 @@ function budgetMap(month){
 function spendRec(month, name){
   return (S.spends || []).filter(function(r){ return r.month === month && lowName(r.name) === lowName(name); })[0] || null;
 }
-// Danh sách khoản chi của một tháng: có ngân sách trước, rồi các khoản có thực chi nhưng không có ngân sách
+// Danh sách khoản chi của một tháng: có ngân sách trước, rồi các khoản có chi thực tế nhưng không có ngân sách
 function monthRows(month){
   var b = budgetMap(month), rows = [], seen = Object.create(null);
   b.order.forEach(function(k){ seen[k] = 1; var r = spendRec(month, b.map[k].name); rows.push({name: b.map[k].name, budget: b.map[k].amount, rec: r, actual: r ? Number(r.amount) || 0 : null}); });
@@ -1132,7 +1132,7 @@ function monthRows(month){
   return rows;
 }
 function spColor(p){ return p > 100 ? '#dc2626' : p >= 90 ? '#d97706' : '#16a34a'; }
-function spLabel(p){ return p > 100 ? 'Vượt' : p >= 90 ? 'Gần hết' : 'Trong mức'; }
+function spLabel(p){ return p > 100 ? 'Vượt ngân sách' : p >= 90 ? 'Gần hết ngân sách' : 'Trong ngân sách'; }
 function monthTotals(month){
   var rows = monthRows(month), b = 0, a = 0, any = false;
   rows.forEach(function(r){ b += r.budget; if (r.actual != null) { a += r.actual; any = true; } });
@@ -1149,33 +1149,33 @@ function expSummary(demandList){
     tone: months === null ? '' : months >= EXP_TARGET_MONTHS ? 'pos' : months >= 3 ? 'warn' : 'neg'};
 }
 function expBasisText(E){
-  return E.avgN ? 'theo thực chi trung bình ' + E.avgN + ' tháng gần nhất (' + vnd(E.avgActual) + ')' : 'theo ngân sách tháng này';
+  return E.avgN ? 'theo chi thực tế trung bình ' + E.avgN + ' tháng gần nhất (' + vnd(E.avgActual) + ')' : 'theo ngân sách tháng này';
 }
-// Phần trong tab Tiết kiệm: tiền không kỳ hạn đủ chi trả bao lâu
+// Phần trong tab Tiết kiệm: tiền gửi không kỳ hạn đủ chi trả bao lâu
 function drawExpenses(demandList){
   var E = expSummary(demandList);
-  var h = '<div class="row" style="margin-top:20px"><h2>Chi tiêu hàng tháng so với tiền không kỳ hạn</h2><button class="btn ghost" data-go="spend">Mở tab Chi tiêu</button></div>';
-  if (!(E.monthly > 0)) return h + '<div class="empty" style="margin-bottom:16px">Chưa có ngân sách chi tiêu. Vào tab Chi tiêu để đặt ngân sách (Utility, Con cái, Others...) và nhập thực chi, rồi quay lại đây xem tiền không kỳ hạn đủ chi trả bao lâu.</div>';
+  var h = '<div class="row" style="margin-top:20px"><h2>Chi tiêu hằng tháng so với tiền gửi không kỳ hạn</h2><button class="btn ghost" data-go="spend">Xem chi tiêu</button></div>';
+  if (!(E.monthly > 0)) return h + '<div class="empty" style="margin-bottom:16px">Chưa có ngân sách chi tiêu. Vào tab Chi tiêu để đặt ngân sách (Điện, nước, Con cái, Khác) và nhập chi thực tế, rồi quay lại đây xem tiền gửi không kỳ hạn đủ chi trả bao lâu.</div>';
   var diff = E.bal - E.monthly * EXP_TARGET_MONTHS;
   return h + '<div class="grid">' +
-    '<div class="card"><h3>Chi tiêu mỗi tháng</h3><div class="big">' + vnd(E.monthly) + '</div><div class="sub">' + expBasisText(E) + (E.avgN ? '<br>Ngân sách tháng này: ' + vnd(E.budget) : '') + '</div></div>' +
-    '<div class="card"><h3>Tiền không kỳ hạn đủ chi trả</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng</div><div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng</div></div>' +
-    '<div class="card"><h3>So với quỹ ' + EXP_TARGET_MONTHS + ' tháng chi tiêu</h3><div class="big ' + (diff >= 0 ? 'pos' : 'neg') + '">' + (diff >= 0 ? '+' : '-') + vnd(Math.abs(diff)) + '</div><div class="sub">' + (diff >= 0 ? 'Dư' : 'Còn thiếu') + ' so với mức cần có ' + vnd(E.monthly * EXP_TARGET_MONTHS) + '</div></div></div>' +
-    '<div class="sub" style="margin:6px 0 16px">Mốc an toàn của bạn là ' + EXP_TARGET_MONTHS + ' tháng chi tiêu: xanh từ ' + EXP_TARGET_MONTHS + ' tháng, vàng từ 3 tháng, đỏ dưới 3 tháng.</div>';
+    '<div class="card"><h3>Chi tiêu hằng tháng</h3><div class="big">' + vnd(E.monthly) + '</div><div class="sub">' + expBasisText(E) + (E.avgN ? '<br>Ngân sách tháng này: ' + vnd(E.budget) : '') + '</div></div>' +
+    '<div class="card"><h3>Số tháng chi trả từ tiền gửi không kỳ hạn</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng</div><div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng</div></div>' +
+    '<div class="card"><h3>So với quỹ ' + EXP_TARGET_MONTHS + ' tháng chi tiêu</h3><div class="big ' + (diff >= 0 ? 'pos' : 'neg') + '">' + (diff >= 0 ? '+' : '-') + vnd(Math.abs(diff)) + '</div><div class="sub">' + (diff >= 0 ? 'Dư' : 'Còn thiếu') + ' so với mức tham chiếu ' + vnd(E.monthly * EXP_TARGET_MONTHS) + '</div></div></div>' +
+    '<div class="sub" style="margin:6px 0 16px">Mốc tham chiếu của ứng dụng là ' + EXP_TARGET_MONTHS + ' tháng chi tiêu: xanh từ ' + EXP_TARGET_MONTHS + ' tháng, vàng từ 3 tháng, đỏ dưới 3 tháng.</div>';
 }
-// Ô trên Tổng quan: tiền không kỳ hạn đủ chi trả + tình hình chi tiêu tháng này
+// Ô trên Tổng quan: tiền gửi không kỳ hạn đủ chi trả + tình hình chi tiêu tháng này
 function runwayCard(){
   var dl = S.savings.filter(function(s){ return s.type === 'DEMAND' && s.status !== 'closed'; });
   var E = expSummary(dl), cur = S.today.slice(0, 7), T = monthTotals(cur), h = '';
   if (E.monthly > 0)
-    h += '<div class="card"><h3>Tiền không kỳ hạn đủ chi trả</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng chi tiêu</div>' +
-      '<div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng, ' + expBasisText(E) + '. Mốc an toàn của bạn là ' + EXP_TARGET_MONTHS + ' tháng.</div></div>';
+    h += '<div class="card"><h3>Số tháng chi trả từ tiền gửi không kỳ hạn</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng chi tiêu</div>' +
+      '<div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng, ' + expBasisText(E) + '. Mốc tham chiếu của ứng dụng là ' + EXP_TARGET_MONTHS + ' tháng.</div></div>';
   if (T.budget > 0){
     var over = T.rows.filter(function(r){ return r.budget > 0 && r.actual != null && r.actual > r.budget; });
     var p = T.budget > 0 ? T.actual / T.budget * 100 : 0;
     h += '<div class="card"><h3>Chi tiêu tháng ' + esc(cur) + '</h3><div class="big" style="font-size:22px">' + vnd(T.actual) + ' <span class="sub">/ ' + vnd(T.budget) + ' ngân sách</span></div>' +
       '<div class="pbar" role="img" aria-label="Đã dùng ' + p.toFixed(0) + '% ngân sách"><i style="width:' + Math.min(100, p) + '%;background:' + spColor(p) + '"></i></div>' +
-      '<div class="sub">' + (T.any ? spLabel(p) + ' · ' + p.toFixed(0) + '% ngân sách' : 'Chưa nhập thực chi tháng này') +
+      '<div class="sub">' + (T.any ? spLabel(p) + ' · ' + p.toFixed(0) + '% ngân sách' : 'Chưa nhập chi thực tế tháng này') +
       (over.length ? ' · <span class="neg">Vượt: ' + over.map(function(r){ return esc(r.name); }).join(', ') + '</span>' : '') + '</div></div>';
   }
   return h;
@@ -1196,7 +1196,7 @@ function rSpend(){
   var bl = (S.expenses || []).slice().sort(function(a, b){ return lowName(a.name).localeCompare(lowName(b.name)) || String(b.from || '').localeCompare(String(a.from || '')); });
   h += '<div class="row" style="margin-top:24px"><h2>Ngân sách các khoản chi</h2><button class="btn" data-act="add" data-ent="expense">+ Thêm ngân sách</button></div>' +
     '<div class="note">Mỗi dòng là ngân sách mỗi tháng của một khoản, áp dụng từ tháng bắt đầu đến hết tháng kết thúc (trống = không giới hạn). Muốn đổi ngân sách giữa năm: thêm dòng mới cùng tên với "Áp dụng từ tháng" mới (dòng có tháng bắt đầu muộn hơn được ưu tiên), các tháng cũ giữ nguyên.</div>';
-  if (!bl.length) h += '<div class="empty">Chưa có ngân sách nào. Thêm các khoản như Utility (điện, nước, internet), Con cái, Others.</div>';
+  if (!bl.length) h += '<div class="empty">Chưa có ngân sách nào. Thêm các khoản như Điện, nước, Internet, Con cái, Khác.</div>';
   else h += '<div class="scroll"><table><thead><tr><th>Khoản chi</th><th class="n">Ngân sách/tháng</th><th>Từ tháng</th><th>Đến hết tháng</th><th>Ghi chú</th><th></th></tr></thead><tbody>' +
     bl.map(function(x){
       var paused = x.status === 'paused';
@@ -1224,9 +1224,9 @@ function stackChart(boxId, legendId, cols){
   var W = 760, H = 260, L = 46, R = 10, T0 = 18, B = 26, pw = W - L - R, ph = H - T0 - B, n = cols.length, slot = pw / n, bw = Math.min(30, slot * 0.6);
   var order = spCats(), mx = 0, used = {}, hasBudget = false;
   cols.forEach(function(c){ var t = c.parts.reduce(function(a, p){ return a + p.value; }, 0); c.total = t; mx = Math.max(mx, t, c.budget || 0); if (c.budget) hasBudget = true; c.parts.forEach(function(p){ used[lowName(p.name)] = p.name; }); });
-  if (!(mx > 0)){ box.innerHTML = '<div class="empty">Chưa có số thực chi để vẽ biểu đồ.</div>'; if (lg) lg.innerHTML = ''; return; }
+  if (!(mx > 0)){ box.innerHTML = '<div class="empty">Chưa có dữ liệu chi thực tế để vẽ biểu đồ.</div>'; if (lg) lg.innerHTML = ''; return; }
   var top = niceMax(mx * 1.12), Y = function(v){ return T0 + ph - v / top * ph; };
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;overflow:visible" role="img" aria-label="Biểu đồ thực chi">';
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;overflow:visible" role="img" aria-label="Biểu đồ chi thực tế">';
   for (var t = 0; t <= 4; t++){ var v = top * t / 4, y = Y(v); svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#e5e7eb"/><text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="#6b7280">' + trFmt(v) + '</text>'; }
   cols.forEach(function(c, i){
     var cx = L + slot * (i + 0.5), x = cx - bw / 2, acc = 0;
@@ -1254,7 +1254,7 @@ function drawSpendYears(){
   var box = $('spBody'), cur = S.today.slice(0, 7), ys = {};
   (S.spends || []).forEach(function(r){ ys[String(r.month).slice(0, 4)] = 1; });
   var years = Object.keys(ys).sort();
-  if (!years.length){ box.innerHTML = '<div class="empty">Chưa có số thực chi nào để so sánh giữa các năm.</div>'; return; }
+  if (!years.length){ box.innerHTML = '<div class="empty">Chưa có dữ liệu chi thực tế nào để so sánh giữa các năm.</div>'; return; }
   var rows = years.map(function(y){
     var parts = {}, mcount = 0, bud = 0, tot = 0;
     for (var m = 1; m <= 12; m++){
@@ -1265,8 +1265,8 @@ function drawSpendYears(){
     }
     return {year: y, parts: Object.keys(parts).map(function(k){ return parts[k]; }), months: mcount, budget: bud, total: tot, avg: mcount ? tot / mcount : 0};
   });
-  var h = '<div class="card"><h3>Tổng thực chi theo năm và theo khoản chi</h3><div id="spLegend"></div><div id="spChart"></div></div>';
-  h += '<div class="scroll" style="margin-top:14px"><table><thead><tr><th>Năm</th><th class="n">Tổng thực chi</th><th class="n">Số tháng đã nhập</th><th class="n">Trung bình/tháng</th><th class="n">So với năm trước</th><th class="n">Ngân sách (các tháng đã nhập)</th></tr></thead><tbody>' +
+  var h = '<div class="card"><h3>Tổng chi thực tế theo năm và theo khoản chi</h3><div id="spLegend"></div><div id="spChart"></div></div>';
+  h += '<div class="scroll" style="margin-top:14px"><table><thead><tr><th>Năm</th><th class="n">Tổng chi thực tế</th><th class="n">Số tháng đã nhập</th><th class="n">Trung bình/tháng</th><th class="n">So với năm trước</th><th class="n">Ngân sách (các tháng đã nhập)</th></tr></thead><tbody>' +
     rows.map(function(r, i){
       var pv = i > 0 ? rows[i - 1] : null, ch = pv && pv.avg > 0 ? (r.avg - pv.avg) / pv.avg * 100 : null;
       return '<tr><td><b>' + esc(r.year) + '</b></td><td class="n">' + vnd(r.total) + '</td><td class="n">' + r.months + '/12</td><td class="n">' + vnd(r.avg) + '</td><td class="n ' + (ch == null ? 'sub' : ch > 0 ? 'neg' : 'pos') + '">' + (ch == null ? '—' : (ch > 0 ? '▲ +' : '▼ ') + ch.toFixed(1).replace('.', ',') + '%') + '</td><td class="n">' + (r.budget > 0 ? vnd(r.budget) : '—') + '</td></tr>';
@@ -1288,7 +1288,7 @@ function spendRowDyn(r, i){
 function spendTotalsHtml(T){
   var p = T.budget > 0 ? T.actual / T.budget * 100 : 0, left = T.budget - T.actual;
   return '<div class="card"><h3>Ngân sách tháng</h3><div class="big">' + vnd(T.budget) + '</div></div>' +
-    '<div class="card"><h3>Thực chi</h3><div class="big">' + vnd(T.actual) + '</div><div class="sub">' + (T.budget > 0 && T.any ? p.toFixed(0) + '% ngân sách' : 'Chưa nhập') + '</div></div>' +
+    '<div class="card"><h3>Chi thực tế</h3><div class="big">' + vnd(T.actual) + '</div><div class="sub">' + (T.budget > 0 && T.any ? p.toFixed(0) + '% ngân sách' : 'Chưa nhập') + '</div></div>' +
     '<div class="card"><h3>' + (left >= 0 ? 'Còn lại' : 'Vượt ngân sách') + '</h3><div class="big ' + (T.any ? (left >= 0 ? 'pos' : 'neg') : '') + '">' + (T.any ? vnd(Math.abs(left)) : '—') + '</div></div>';
 }
 function drawSpendMonth(){
@@ -1300,13 +1300,13 @@ function drawSpendMonth(){
   h += '<div class="grid" id="spTot">' + spendTotalsHtml(T) + '</div>';
   if (!T.rows.length) h += '<div class="empty">Tháng ' + esc(spMonth) + ' chưa có khoản chi nào có ngân sách. Thêm ngân sách ở dưới.</div>';
   else {
-    h += '<div class="scroll"><table><thead><tr><th>Khoản chi</th><th class="n">Ngân sách</th><th class="n">Thực chi (₫)</th><th class="n">Chênh lệch</th><th style="min-width:130px">Tiến độ</th></tr></thead><tbody>' +
+    h += '<div class="scroll"><table><thead><tr><th>Khoản chi</th><th class="n">Ngân sách</th><th class="n">Chi thực tế (₫)</th><th class="n">Chênh lệch</th><th style="min-width:130px">Tiến độ</th></tr></thead><tbody>' +
       T.rows.map(function(r, i){
         var d = spendRowDyn(r, i);
         return '<tr><td><b>' + esc(r.name) + '</b>' + (r.noBudget ? ' <span class="badge x">chưa có ngân sách</span>' : '') + '</td><td class="n">' + (r.noBudget ? '—' : vnd(r.budget)) + '</td>' +
-          '<td class="n"><input class="spamt" type="number" min="0" step="any" inputmode="numeric" data-i="' + i + '" data-sp-key="' + esc(spendKey(month, r.name)) + '"' + (spPending[spendKey(month, r.name)] ? ' disabled' : '') + ' value="' + (r.actual == null ? '' : r.actual) + '" placeholder="nhập số tiền" aria-label="Thực chi ' + esc(r.name) + '"></td>' +
+          '<td class="n"><input class="spamt" type="number" min="0" step="any" inputmode="numeric" data-i="' + i + '" data-sp-key="' + esc(spendKey(month, r.name)) + '"' + (spPending[spendKey(month, r.name)] ? ' disabled' : '') + ' value="' + (r.actual == null ? '' : r.actual) + '" placeholder="nhập số tiền" aria-label="Chi thực tế ' + esc(r.name) + '"></td>' +
           '<td class="n ' + d.diffCls + '" id="sd' + i + '">' + d.diff + '</td><td id="sb' + i + '">' + d.bar + '</td></tr>';
-      }).join('') + '</tbody></table></div><div class="sub" style="margin-top:6px">Nhập số tiền thực chi rồi bấm Enter hoặc chuyển sang ô khác để lưu. Xóa trắng ô để bỏ số đã nhập.</div>';
+      }).join('') + '</tbody></table></div><div class="sub" style="margin-top:6px">Nhập số tiền chi thực tế rồi bấm Enter hoặc chuyển sang ô khác để lưu. Xóa nội dung trong ô để bỏ số tiền đã nhập.</div>';
   }
   box.innerHTML = h;
   $('spM').onchange = function(){ if (/^\d{4}-\d{2}$/.test(this.value)) { spMonth = this.value; spYear = spMonth.slice(0, 4); drawSpendMonth(); } };
@@ -1334,12 +1334,12 @@ function saveSpend(month, name, inp){
   var request = v === null
     ? call('remove', {entity: 'spend', key: old.id}).then(function(){
         S.spends = S.spends.filter(function(r){ return r.id !== old.id; });
-        ok('Đã bỏ số thực chi');
+        ok('Đã xóa số tiền chi thực tế');
       })
     : call('save', {entity: 'spend', record: {id: old ? old.id : '', month: month, name: name, amount: v, note: old ? old.note : ''}}).then(function(rec){
         var k = S.spends.findIndex(function(r){ return r.id === rec.id || spendKey(r.month, r.name) === key; });
         if (k >= 0) S.spends[k] = rec; else S.spends.push(rec);
-        ok('Đã lưu thực chi ' + name);
+        ok('Đã lưu chi thực tế: ' + name);
       });
   return request.catch(function(e){ bad(e.message); }).finally(function(){
     delete spPending[key];
@@ -1379,28 +1379,28 @@ function drawSpendYear(){
   data.forEach(function(T){ T.rows.forEach(function(r){ var k = lowName(r.name); if (!seen[k]){ seen[k] = 1; names.push(r.name); } }); });
   var ytdB = 0, ytdA = 0;
   var h = '<div class="pl"><div style="flex:0 0 160px"><label>Năm</label><select id="spY">' + ys.map(function(y){ return '<option' + (y === spYear ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select></div></div>';
-  if (!names.length){ box.innerHTML = h + '<div class="empty">Năm ' + esc(spYear) + ' chưa có ngân sách hoặc thực chi nào.</div>'; $('spY').onchange = function(){ spYear = this.value; spMonth = spYear + '-' + (spYear === S.today.slice(0, 4) ? S.today.slice(5, 7) : '01'); drawSpendYear(); }; return; }
+  if (!names.length){ box.innerHTML = h + '<div class="empty">Năm ' + esc(spYear) + ' chưa có ngân sách hoặc chi thực tế nào.</div>'; $('spY').onchange = function(){ spYear = this.value; spMonth = spYear + '-' + (spYear === S.today.slice(0, 4) ? S.today.slice(5, 7) : '01'); drawSpendYear(); }; return; }
   // bảng khoản chi x tháng; tổng lũy kế chỉ tính các tháng đã tới
-  h += '<div class="scroll"><table class="ytbl"><thead><tr><th>Khoản chi</th>' + months.map(function(m){ return '<th class="n">' + m.slice(5) + '</th>'; }).join('') + '<th class="n">Lũy kế thực</th><th class="n">Lũy kế ngân sách</th></tr></thead><tbody>';
+  h += '<div class="scroll"><table class="ytbl"><thead><tr><th>Khoản chi</th>' + months.map(function(m){ return '<th class="n">' + m.slice(5) + '</th>'; }).join('') + '<th class="n">Chi thực tế lũy kế</th><th class="n">Lũy kế ngân sách</th></tr></thead><tbody>';
   names.forEach(function(nm){
     var sa = 0, sb = 0;
     h += '<tr><td><b>' + esc(nm) + '</b></td>' + months.map(function(m, mi){
       var r = data[mi].rows.filter(function(x){ return lowName(x.name) === lowName(nm); })[0];
       if (!r) return '<td class="n sub">·</td>';
-      if (m <= cur && data[mi].any){ sb += r.budget; }   // chỉ so ngân sách của các tháng đã nhập thực chi
+      if (m <= cur && data[mi].any){ sb += r.budget; }   // chỉ so ngân sách của các tháng đã nhập chi thực tế
       if (r.actual == null) return '<td class="n sub" title="Ngân sách ' + vnd(r.budget) + '">' + (m <= cur ? '—' : '·') + '</td>';
       sa += r.actual;
       var over = r.budget > 0 && r.actual > r.budget;
-      return '<td class="n ' + (over ? 'neg' : '') + '" title="Ngân sách ' + vnd(r.budget) + ', thực chi ' + vnd(r.actual) + '">' + (over ? '▲ ' : '') + trFmt(r.actual) + '</td>';
+      return '<td class="n ' + (over ? 'neg' : '') + '" title="Ngân sách ' + vnd(r.budget) + ', chi thực tế ' + vnd(r.actual) + '">' + (over ? '▲ ' : '') + trFmt(r.actual) + '</td>';
     }).join('') + '<td class="n"><b>' + vnd(sa) + '</b></td><td class="n">' + (sb > 0 ? vnd(sb) : '—') + '</td></tr>';
     ytdA += sa; ytdB += sb;
   });
   h += '<tr><td><b>Tổng</b></td>' + months.map(function(m, mi){ var T = data[mi]; return '<td class="n">' + (T.any ? trFmt(T.actual) : (m <= cur && T.budget > 0 ? '—' : '·')) + '</td>'; }).join('') +
     '<td class="n"><b>' + vnd(ytdA) + '</b></td><td class="n"><b>' + (ytdB > 0 ? vnd(ytdB) : '—') + '</b></td></tr></tbody></table></div>' +
-    '<div class="sub" style="margin:6px 0 14px">▲ đỏ = vượt ngân sách tháng đó; di chuột để xem ngân sách và thực chi. Ngân sách lũy kế chỉ tính các tháng đã nhập thực chi (không tính tháng chưa tới hay chưa nhập).</div>';
+    '<div class="sub" style="margin:6px 0 14px">▲ đỏ = vượt ngân sách tháng đó; di chuột để xem ngân sách và chi thực tế. Ngân sách lũy kế chỉ tính các tháng đã nhập chi thực tế (không tính tháng chưa tới hay chưa nhập).</div>';
   var dl = ytdB - ytdA;
-  h += '<div class="grid"><div class="card"><h3>Thực chi lũy kế ' + esc(spYear) + '</h3><div class="big">' + vnd(ytdA) + '</div></div><div class="card"><h3>' + (ytdB <= 0 ? 'So với ngân sách' : dl >= 0 ? 'Còn dưới ngân sách' : 'Đã vượt ngân sách') + '</h3><div class="big ' + (ytdB <= 0 ? '' : dl >= 0 ? 'pos' : 'neg') + '">' + (ytdB <= 0 ? '—' : vnd(Math.abs(dl))) + '</div><div class="sub">' + (ytdB <= 0 ? 'Chưa có ngân sách cho các tháng đã nhập' : 'So với ngân sách lũy kế ' + vnd(ytdB)) + '</div></div></div>';
-  h += '<div class="card" style="margin-top:14px"><h3>Thực chi theo tháng và theo khoản chi, năm ' + esc(spYear) + '</h3><div id="spLegend"></div><div id="spChart"></div></div>';
+  h += '<div class="grid"><div class="card"><h3>Chi thực tế lũy kế ' + esc(spYear) + '</h3><div class="big">' + vnd(ytdA) + '</div></div><div class="card"><h3>' + (ytdB <= 0 ? 'So với ngân sách' : dl >= 0 ? 'Còn trong ngân sách' : 'Đã vượt ngân sách') + '</h3><div class="big ' + (ytdB <= 0 ? '' : dl >= 0 ? 'pos' : 'neg') + '">' + (ytdB <= 0 ? '—' : vnd(Math.abs(dl))) + '</div><div class="sub">' + (ytdB <= 0 ? 'Chưa có ngân sách cho các tháng đã nhập' : 'So với ngân sách lũy kế ' + vnd(ytdB)) + '</div></div></div>';
+  h += '<div class="card" style="margin-top:14px"><h3>Chi thực tế theo tháng và theo khoản chi, năm ' + esc(spYear) + '</h3><div id="spLegend"></div><div id="spChart"></div></div>';
   box.innerHTML = h;
   $('spY').onchange = function(){ spYear = this.value; spMonth = spYear + '-' + (spYear === S.today.slice(0, 4) ? S.today.slice(5, 7) : '01'); drawSpendYear(); };
   stackChart('spChart', 'spLegend', months.map(function(m, mi){
@@ -1414,7 +1414,7 @@ function openBalance(id){
   var s = S.savings.filter(function(x){ return String(x.id) === String(id); })[0];
   if (!s){ bad('Không tìm thấy tài khoản này, hãy tải lại trang'); return; }
   var cur = Number(s.principal) || 0;
-  $('dlgBody').innerHTML = '<h2>Cập nhật số dư - ' + esc(s.name) + '</h2><form id="bf">' +
+  $('dlgBody').innerHTML = '<h2>Cập nhật số dư – ' + esc(s.name) + '</h2><form id="bf">' +
     '<div class="kv"><span>Số dư hiện tại</span><b>' + vnd(cur) + '</b></div>' +
     '<label>Số dư mới (₫)</label><input id="bnew" type="number" step="any" min="0" placeholder="Nhập số dư thực tế">' +
     '<label>Hoặc số tiền nạp / rút (₫): số dương = nạp thêm, số âm = rút ra</label><input id="bdelta" type="number" step="any" placeholder="VD: 2000000 hoặc -500000">' +
@@ -1433,7 +1433,7 @@ function openBalance(id){
   $('bf').onsubmit = function(ev){
     ev.preventDefault();
     var t = target(); $('berr').textContent = '';
-    if (t === null || isNaN(t)){ $('berr').textContent = 'Nhập số dư mới, hoặc số tiền nạp/rút'; return; }
+    if (t === null || isNaN(t)){ $('berr').textContent = 'Nhập số dư mới hoặc số tiền nạp/rút.'; return; }
     if (t < 0){ $('berr').textContent = 'Số dư không thể âm'; return; }
     var rec = JSON.parse(JSON.stringify(s)); delete rec.calc;
     rec.principal = Math.round(t * 100) / 100; rec.startDate = S.today;
@@ -1452,13 +1452,13 @@ function drawLadder(){
   var box = $('savLadder'); if (!box) return;
   var cur = S.today.slice(0, 7), lg = S.dashboard.ladder || { taxRate: 5, events: [] }, keep = 1 - (Number(lg.taxRate) || 0) / 100;
   var items = termSavings().filter(function(s){ return s.status !== 'closed' && s.calc && s.calc.maturityDate; });
-  var h = '<div class="row" style="margin:0 0 8px"><h3 style="margin:0">Thang đáo hạn &amp; lãi nhận</h3><div class="seg">' +
+  var h = '<div class="row" style="margin:0 0 8px"><h3 style="margin:0">Lịch đáo hạn và lãi dự kiến nhận</h3><div class="seg">' +
     [[12, '12 tháng'], [24, '24 tháng'], [0, 'Tất cả']].map(function(o){
       return '<button type="button" data-lr="' + o[0] + '" class="' + (LAD.range === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
     }).join('') + '</div></div>';
 
   if (!items.length){
-    h += '<div class="sub">Chưa có sổ có kỳ hạn đang gửi để vẽ thang đáo hạn.</div>';
+    h += '<div class="sub">Chưa có sổ tiết kiệm có kỳ hạn để lập lịch đáo hạn.</div>';
   } else {
     var lastM = cur;
     items.forEach(function(s){ var k = s.calc.maturityDate.slice(0, 7); if (k > lastM) lastM = k; });
@@ -1505,7 +1505,7 @@ function drawLadder(){
     var peakT = peak ? bk[peak].p + bk[peak].iE + bk[peak].iM : 0;
     h += '<div class="sc-stats">' +
       '<div><div class="sub">Tổng sẽ nhận trong khoảng này</div><div class="v">' + vnd(sumP + sumI) + '</div><div class="sub">Gốc ' + vnd(sumP) + '</div></div>' +
-      '<div><div class="sub">Trong đó tiền lãi (sau thuế ' + num(lg.taxRate) + '%)</div><div class="v pos">' + vnd(sumI) + '</div></div>' +
+      '<div><div class="sub">Trong đó lãi (sau khấu trừ ' + num(lg.taxRate) + '%)</div><div class="v pos">' + vnd(sumI) + '</div></div>' +
       '<div><div class="sub">Số ngày chỉ nhận lãi (không có gốc)</div><div class="v">' + interestOnlyDays + '</div></div>' +
       '<div><div class="sub">Tháng nhận nhiều nhất</div><div class="v">' + (peak ? (peak === 'over' ? 'Đã đến hạn' : esc(ladLabel(peak))) : '—') + '</div>' +
         (peak ? '<div class="sub">' + vnd(peakT) + '</div>' : '') + '</div></div>';
@@ -1516,7 +1516,7 @@ function drawLadder(){
     } else {
       var W = 760, H = 250, L = 46, R = 10, T = 18, B = 28, pw = W - L - R, ph = H - T - B, n = keys.length, slot = pw / n, bw = Math.min(34, slot * 0.62);
       var topV = niceMax(mx * 1.12), Y = function(v){ return T + ph - v / topV * ph; };
-      var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;overflow:visible" role="img" aria-label="Biểu đồ tiền nhận từ sổ tiết kiệm theo tháng: gốc đáo hạn, lãi khi đáo hạn, lãi hàng tháng">';
+      var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;overflow:visible" role="img" aria-label="Biểu đồ tiền nhận từ sổ tiết kiệm theo tháng: gốc đáo hạn, lãi khi đáo hạn, lãi hằng tháng">';
       for (var t = 0; t <= 4; t++){
         var v = topV * t / 4, y = Y(v);
         svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#e5e7eb"/><text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="#6b7280">' + trFmt(v) + '</text>';
@@ -1537,7 +1537,7 @@ function drawLadder(){
         }).join('&#10;') : '&#10;Không có khoản nào');
         svg += '<rect x="' + (cx - slot / 2) + '" y="' + T + '" width="' + slot + '" height="' + ph + '" fill="transparent"><title>' + tt + '</title></rect>';
       });
-      h += '<div class="legend" style="margin:4px 0 6px"><span><i class="dot" style="background:#2563eb"></i> Gốc đáo hạn</span> <span><i class="dot" style="background:#93c5fd"></i> Lãi nhận khi đáo hạn</span> <span><i class="dot" style="background:#34d399"></i> Lãi trả hàng tháng</span>' +
+      h += '<div class="legend" style="margin:4px 0 6px"><span><i class="dot" style="background:#2563eb"></i> Gốc hoàn trả khi đáo hạn</span> <span><i class="dot" style="background:#93c5fd"></i> Lãi nhận khi đáo hạn</span> <span><i class="dot" style="background:#34d399"></i> Lãi trả hằng tháng</span>' +
         (bk.over && bk.over.list.length ? ' <span><i class="dot" style="background:#d97706"></i> Đã đến hạn, chưa tất toán</span>' : '') + '</div>' + svg + '</svg>';
 
       h += '<div class="row" style="margin:14px 0 8px"><h3 style="margin:0">Chi tiết</h3><div class="seg"><button type="button" data-lv="month" class="' + (LAD.view === 'month' ? 'on' : '') + '">Theo tháng</button><button type="button" data-lv="day" class="' + (LAD.view === 'day' ? 'on' : '') + '">Theo ngày</button></div></div>';
@@ -1561,7 +1561,7 @@ function drawLadder(){
         }).join('') + '</tbody></table></div>' +
           '<div class="sub" style="margin-top:6px">Ngày ' + (days.length ? from + 1 : 0) + '–' + (from + slice.length) + ' / ' + days.length + ' ngày có tiền về</div>' + pagerHtml(LAD.page, pages, 'data-lp');
       }
-      h += '<div class="sub" style="margin-top:6px">Lãi đã trừ thuế khấu trừ ' + num(lg.taxRate) + '% (bằng với thẻ "Tiền sắp nhận"). Sổ lãi hàng tháng cho ra các ngày chỉ nhận lãi; gốc chỉ về khi đáo hạn.' + (beyond ? ' Còn ' + beyond + ' sổ đáo hạn sau khoảng này.' : '') + '</div>';
+      h += '<div class="sub" style="margin-top:6px">Lãi đã trừ khoản khấu trừ theo cấu hình ' + num(lg.taxRate) + '% (bằng với thẻ "Tiền dự kiến nhận"). Sổ trả lãi hằng tháng có các kỳ chỉ nhận lãi; tiền gốc được hoàn trả khi đáo hạn.' + (beyond ? ' Còn ' + beyond + ' sổ đáo hạn sau khoảng này.' : '') + '</div>';
     }
   }
   box.innerHTML = h;
@@ -1579,14 +1579,14 @@ function drawLadder(){
 
 function rSav(){
   var h = '<div id="savDemand"></div>';
-  h += '<div class="row"><h2>Sổ có kỳ hạn</h2><button class="btn" data-act="add" data-ent="savings">+ Thêm sổ</button></div>';
-  h += '<div class="note">Bảng dưới là các sổ có kỳ hạn. Lãi cuối kỳ: gốc × lãi suất × số tháng / 12. Lãi hàng tháng: gốc × lãi suất / 12 mỗi tháng. Lãi tiền gửi tiết kiệm không chịu thuế TNCN.</div>';
+  h += '<div class="row"><h2>Sổ tiết kiệm có kỳ hạn</h2><button class="btn" data-act="add" data-ent="savings">+ Thêm sổ</button></div>';
+  h += '<div class="note">Lãi cuối kỳ ước tính: gốc × lãi suất năm × số tháng / 12. Lãi trả hằng tháng ước tính: gốc × lãi suất năm / 12. Lãi trong bảng chưa trừ khoản khấu trừ theo cấu hình; lịch tiền dự kiến nhận áp dụng tỷ lệ savingsTaxRate. Số liệu chỉ là ước tính, không xác nhận tiền đã nhận.</div>';
   h += '<div class="card" id="savLadder" style="margin-bottom:14px"></div>';
   var sortOpts = '<option value="">Thứ tự gốc (mặc định)</option>' + SAV_COLS.concat(SAV_EXTRA_SORT).map(function(c){ return '<option value="' + c.k + '">' + esc(c.l) + '</option>'; }).join('');
   h += '<div class="toolbar">' +
     '<input id="savQ" type="search" placeholder="Tìm theo tên sổ / ghi chú..." value="' + esc(SAVV.q) + '">' +
-    '<select id="savType"><option value="">Mọi loại</option>' + Object.keys(TYPE_LABEL).filter(function(k){ return k !== 'DEMAND'; }).map(function(k){ return '<option value="' + k + '"' + (SAVV.type === k ? ' selected' : '') + '>' + esc(TYPE_LABEL[k]) + '</option>'; }).join('') + '</select>' +
-    '<select id="savStatus"><option value="">Mọi trạng thái</option>' + [['active','Đang gửi'],['scheduled','Chưa bắt đầu'],['matured','Đến hạn / quá hạn'],['closed','Tất toán']].map(function(o){ return '<option value="' + o[0] + '"' + (SAVV.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+    '<select id="savType"><option value="">Tất cả loại tiền gửi</option>' + Object.keys(TYPE_LABEL).filter(function(k){ return k !== 'DEMAND'; }).map(function(k){ return '<option value="' + k + '"' + (SAVV.type === k ? ' selected' : '') + '>' + esc(TYPE_LABEL[k]) + '</option>'; }).join('') + '</select>' +
+    '<select id="savStatus"><option value="">Tất cả trạng thái</option>' + [['active','Đang gửi'],['scheduled','Chưa đến ngày gửi'],['matured','Đã đến hoặc quá ngày đáo hạn'],['closed','Đã tất toán']].map(function(o){ return '<option value="' + o[0] + '"' + (SAVV.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
     '<select id="savSort" title="Sắp xếp theo">' + sortOpts + '</select>' +
     '<button type="button" class="btn ghost" id="savDir"></button>' +
     '<button type="button" class="btn ghost" id="savReset" style="display:none">✕ Xóa bộ lọc</button>' +
@@ -1628,10 +1628,10 @@ function fxCard(P){
   var body = '', stale = false, upd = '';
   ks.forEach(function(c){
     var o = by[c];
-    body += '<div class="big"' + (ks.length > 1 ? ' style="font-size:17px"' : '') + '>1 ' + esc(c) + ' = ' + num(o.rate, 0) + ' ₫' + (o.src === 'auto' ? ' <span class="badge g" title="Tỷ giá tự động từ Google Finance">⚡</span>' : ' <span class="badge o" title="Chưa lấy tỷ giá tự động, đang dùng tỷ giá của lần giao dịch gần nhất">*</span>') + '</div>';
+    body += '<div class="big"' + (ks.length > 1 ? ' style="font-size:17px"' : '') + '>1 ' + esc(c) + ' = ' + num(o.rate, 0) + ' ₫' + (o.src === 'auto' ? ' <span class="badge g" title="Tỷ giá tự động từ Google Finance">⚡</span>' : ' <span class="badge o" title="Chưa có tỷ giá tự động; đang dùng tỷ giá của giao dịch gần nhất">*</span>') + '</div>';
     if (o.src !== 'auto') stale = true; else if (o.upd && o.upd > upd) upd = o.upd;
   });
-  return '<div class="card"><h3>Tỷ giá hiện tại</h3>' + body + '<div class="sub">' + (stale ? '* Chưa có tỷ giá tự động, bấm "⚡ Lấy giá tự động". Đang dùng tỷ giá lúc mua.' : 'Google Finance' + (upd ? ', cập nhật ' + esc(upd) : '')) + '</div></div>';
+  return '<div class="card"><h3>Tỷ giá hiện tại</h3>' + body + '<div class="sub">' + (stale ? '* Chưa có tỷ giá tự động, bấm "⚡ Lấy giá tự động". Đang dùng tỷ giá của giao dịch gần nhất.' : 'Google Finance' + (upd ? ', cập nhật ' + esc(upd) : '')) + '</div></div>';
 }
 function curMoney(v, c){ var d = (c === 'JPY' || c === 'KRW') ? 0 : 2; return num(v, d) + ' ' + esc(c); }
 // Ô tiền của vị thế: ngoại tệ là số chính, ₫ quy đổi ghi nhỏ bên dưới
@@ -1648,23 +1648,23 @@ function txMoney(x, v){
 }
 function rInv(){
   var P = S.portfolio, t = P.totals;
-  var h = '<div class="grid">' + fxCard(P) + card('Giá trị danh mục', vnd(t.value), 'Vốn ' + vnd(t.cost) + (t.excludedValue > 0 ? '<br>Chưa gồm ' + vnd(t.excludedValue) + ' (mã loại trừ, VD RSU)' : '')) +
-    card('Lãi/lỗ chưa chốt', '<span class="' + cls(t.unrealized) + '">' + vnd(t.unrealized) + '</span>', pct(t.unrealizedPct)) +
-    card('Lãi/lỗ đã chốt', '<span class="' + cls(t.realized) + '">' + vnd(t.realized) + '</span>', 'Sau phí và thuế bán') + '</div>';
-  h += '<div class="row"><h2>Danh mục đang nắm giữ</h2><span><button class="btn ghost" data-act="refresh">⚡ Lấy giá tự động</button> <button class="btn ghost" data-act="add" data-ent="price">Cập nhật giá</button> <button class="btn" data-act="add" data-ent="tx">+ Giao dịch</button></span></div>';
-  if (!P.positions.length) h += '<div class="empty">Chưa có vị thế nào. Thêm giao dịch mua để bắt đầu.</div>';
+  var h = '<div class="grid">' + fxCard(P) + card('Giá trị danh mục', vnd(t.value), 'Giá vốn ' + vnd(t.cost) + (t.excludedValue > 0 ? '<br>Chưa gồm ' + vnd(t.excludedValue) + ' (mã được loại trừ, ví dụ: RSU)' : '')) +
+    card('Lãi/lỗ chưa thực hiện', '<span class="' + cls(t.unrealized) + '">' + vnd(t.unrealized) + '</span>', pct(t.unrealizedPct)) +
+    card('Lãi/lỗ đã thực hiện', '<span class="' + cls(t.realized) + '">' + vnd(t.realized) + '</span>', 'Sau phí giao dịch và thuế bán') + '</div>';
+  h += '<div class="row"><h2>Tài sản đang nắm giữ</h2><span><button class="btn ghost" data-act="refresh">⚡ Lấy giá tự động</button> <button class="btn ghost" data-act="add" data-ent="price">Cập nhật giá</button> <button class="btn" data-act="add" data-ent="tx">+ Giao dịch</button></span></div>';
+  if (!P.positions.length) h += '<div class="empty">Chưa có tài sản đang nắm giữ. Thêm giao dịch mua để bắt đầu.</div>';
   else {
-    h += '<div class="scroll"><table><thead><tr><th>Mã</th><th>Loại</th><th class="n">SL</th><th class="n">Giá vốn BQ</th><th class="n">Giá hiện tại</th><th class="n">Giá trị</th><th class="n">Lãi/lỗ</th><th class="n">%</th><th></th></tr></thead><tbody>';
+    h += '<div class="scroll"><table><thead><tr><th>Mã</th><th>Loại</th><th class="n">Số lượng</th><th class="n">Giá vốn bình quân</th><th class="n">Giá hiện tại</th><th class="n">Giá trị</th><th class="n">Lãi/lỗ</th><th class="n">%</th><th></th></tr></thead><tbody>';
     P.positions.forEach(function(p){
       var pr = S.prices.filter(function(x){ return x.symbol === p.symbol; })[0];
-      h += '<tr><td><b>' + esc(p.symbol) + '</b>' + (p.excluded ? ' <span class="badge x" title="Mã này không được cộng vào Giá trị danh mục / Tổng tài sản (cấu hình excludeSymbols)">Không tính vào tổng</span>' : '') + (p.mixedCurrency ? ' <span class="badge o" title="Mã này có giao dịch bằng nhiều loại tiền nên giá vốn và lãi/lỗ chỉ hiển thị bằng ₫">nhiều loại tiền</span>' : '') + '</td><td>' + esc(ASSET_LABEL[p.assetType] || p.assetType) + '</td><td class="n">' + num(p.qty, 4) + '</td><td class="n">' + posMoney(p, p.avgCostN, p.avgCost) + '</td><td class="n">' + posMoney(p, p.priceN, p.price) + (p.priceSource === 'lastTrade' ? ' <span class="badge o" title="Chưa nhập giá hiện tại, đang dùng giá giao dịch gần nhất">*</span>' : (p.priceSource === 'auto' ? ' <span class="badge g" title="Giá tự động từ Google Finance' + (p.priceUpdated ? ', cập nhật ' + esc(p.priceUpdated) : '') + '">⚡</span>' : '')) + '</td><td class="n">' + posMoney(p, p.priceN != null ? p.valueN : null, p.value) + '</td><td class="n ' + cls(p.unrealized) + '">' + posMoney(p, p.unrealizedN, p.unrealized) + '</td><td class="n ' + cls(p.unrealizedPct) + '">' + pct(p.unrealizedPct) + '</td><td>' + (pr ? '<button class="lnk" data-act="edit" data-ent="price" data-key="' + esc(p.symbol) + '">Sửa giá</button><button class="lnk del" data-act="del" data-ent="price" data-key="' + esc(p.symbol) + '">Xóa giá</button>' : '<button class="lnk" data-act="autoprice" data-key="' + esc(p.symbol) + '">Giá tự động</button>') + '</td></tr>';
+      h += '<tr><td><b>' + esc(p.symbol) + '</b>' + (p.excluded ? ' <span class="badge x" title="Mã này không được cộng vào giá trị danh mục hoặc tổng tài sản (cấu hình excludeSymbols)">Không tính vào tổng</span>' : '') + (p.mixedCurrency ? ' <span class="badge o" title="Mã này có giao dịch bằng nhiều loại tiền nên giá vốn và lãi/lỗ chỉ hiển thị bằng ₫">nhiều loại tiền</span>' : '') + '</td><td>' + esc(ASSET_LABEL[p.assetType] || p.assetType) + '</td><td class="n">' + num(p.qty, 4) + '</td><td class="n">' + posMoney(p, p.avgCostN, p.avgCost) + '</td><td class="n">' + posMoney(p, p.priceN, p.price) + (p.priceSource === 'lastTrade' ? ' <span class="badge o" title="Chưa nhập giá hiện tại, đang dùng giá giao dịch gần nhất">*</span>' : (p.priceSource === 'auto' ? ' <span class="badge g" title="Giá tự động từ Google Finance' + (p.priceUpdated ? ', cập nhật ' + esc(p.priceUpdated) : '') + '">⚡</span>' : '')) + '</td><td class="n">' + posMoney(p, p.priceN != null ? p.valueN : null, p.value) + '</td><td class="n ' + cls(p.unrealized) + '">' + posMoney(p, p.unrealizedN, p.unrealized) + '</td><td class="n ' + cls(p.unrealizedPct) + '">' + pct(p.unrealizedPct) + '</td><td>' + (pr ? '<button class="lnk" data-act="edit" data-ent="price" data-key="' + esc(p.symbol) + '">Sửa giá</button><button class="lnk del" data-act="del" data-ent="price" data-key="' + esc(p.symbol) + '">Xóa giá</button>' : '<button class="lnk" data-act="autoprice" data-key="' + esc(p.symbol) + '">Giá tự động</button>') + '</td></tr>';
     });
     h += '</tbody></table></div><div class="sub" style="margin:6px 0 0">* Chưa nhập giá hiện tại, đang dùng giá giao dịch gần nhất. ⚡ = giá tự động từ Google Finance (chậm khoảng 15-20 phút). Giá vốn bình quân gia quyền đã gồm phí mua.' + (P.positions.some(function(p){ return p.excluded; }) ? ' Các mã gắn nhãn "Không tính vào tổng" (đổi ở tham số excludeSymbols) vẫn hiện ở bảng này nhưng không cộng vào giá trị danh mục, lãi/lỗ và tổng tài sản.' : '') + '</div>';
   }
   h += '<div class="row" style="margin-top:20px"><h2>Lịch sử giao dịch</h2></div>';
   if (!S.tx.length) h += '<div class="empty">Chưa có giao dịch.</div>';
   else {
-    h += '<div class="scroll"><table><thead><tr><th>Ngày</th><th>Mã</th><th>Loại</th><th>Mua/Bán</th><th class="n">SL</th><th class="n">Giá</th><th class="n">Giá trị</th><th class="n">Phí</th><th></th></tr></thead><tbody>';
+    h += '<div class="scroll"><table><thead><tr><th>Ngày</th><th>Mã</th><th>Loại</th><th>Mua/Bán</th><th class="n">Số lượng</th><th class="n">Giá</th><th class="n">Giá trị</th><th class="n">Phí</th><th></th></tr></thead><tbody>';
     S.tx.forEach(function(x){
       h += '<tr><td>' + esc(x.date) + '</td><td><b>' + esc(x.symbol) + '</b></td><td>' + esc(ASSET_LABEL[x.assetType] || x.assetType) + '</td><td><span class="badge ' + (x.side === 'BUY' ? 'g' : 'o') + '">' + (x.side === 'BUY' ? 'Mua' : 'Bán') + '</span></td><td class="n">' + num(x.qty, 4) + '</td><td class="n">' + txMoney(x, x.price) + '</td><td class="n">' + vnd(x.qty * x.price * txRate(x)) + '</td><td class="n">' + txMoney(x, x.fee) + '</td><td>' + acts('tx', x.id) + '</td></tr>';
     });
@@ -1674,12 +1674,12 @@ function rInv(){
 }
 
 function breakdown(c){
-  var h = '<div class="kv"><span>Tổng thu nhập (gross)</span><b>' + vnd(c.gross) + '</b></div>' +
+  var h = '<div class="kv"><span>Tổng thu nhập trước thuế, bảo hiểm (gross)</span><b>' + vnd(c.gross) + '</b></div>' +
     '<div class="kv"><span>Bảo hiểm bắt buộc (BHXH + BHYT + BHTN)</span><span>- ' + vnd(c.insurance) + '</span></div>' +
-    '<div class="kv"><span class="sub">BHXH ' + vnd(c.bhxh) + ' · BHYT ' + vnd(c.bhyt) + ' · BHTN ' + vnd(c.bhtn) + ' (lương đóng BH ' + vnd(c.insBase) + ')</span><span></span></div>' +
+    '<div class="kv"><span class="sub">BHXH ' + vnd(c.bhxh) + ' · BHYT ' + vnd(c.bhyt) + ' · BHTN ' + vnd(c.bhtn) + ' (lương làm căn cứ đóng bảo hiểm ' + vnd(c.insBase) + ')</span><span></span></div>' +
     '<div class="kv"><span>Thu nhập chịu thuế</span><span>' + vnd(c.taxableIncome) + '</span></div>' +
-    '<div class="kv"><span>Giảm trừ bản thân</span><span>- ' + vnd(c.personal) + '</span></div>' +
-    '<div class="kv"><span>Giảm trừ người phụ thuộc</span><span>- ' + vnd(c.depDed) + '</span></div>' +
+    '<div class="kv"><span>Giảm trừ gia cảnh bản thân</span><span>- ' + vnd(c.personal) + '</span></div>' +
+    '<div class="kv"><span>Giảm trừ gia cảnh người phụ thuộc</span><span>- ' + vnd(c.depDed) + '</span></div>' +
     (c.other ? '<div class="kv"><span>Giảm trừ khác</span><span>- ' + vnd(c.other) + '</span></div>' : '') +
     '<div class="kv"><span>Thu nhập tính thuế</span><b>' + vnd(c.taxBase) + '</b></div>';
   if (c.detail.length){
@@ -1687,16 +1687,16 @@ function breakdown(c){
       c.detail.map(function(d){ return '<tr><td>' + d.level + '</td><td class="n">' + vnd(d.income) + '</td><td class="n">' + num(d.rate * 100, 0) + '%</td><td class="n">' + vnd(d.tax) + '</td></tr>'; }).join('') + '</tbody></table>';
   }
   h += '<div class="kv"><span>Thuế TNCN</span><b class="neg">- ' + vnd(c.tax) + '</b></div>' +
-    '<div class="kv t"><span>Lương thực nhận (net)</span><span class="pos">' + vnd(c.net) + '</span></div>' +
-    '<div class="sub">Thuế bình quân trên gross: ' + pct(c.effectiveRate) + '</div>';
+    '<div class="kv t"><span>Thu nhập thực nhận (net)</span><span class="pos">' + vnd(c.net) + '</span></div>' +
+    '<div class="sub">Tỷ lệ thuế TNCN trên tổng thu nhập: ' + pct(c.effectiveRate) + '</div>';
   return h;
 }
 
 function salaryDetail(id){
   var s = S.salary.filter(function(x){ return String(x.id) === String(id); })[0];
-  if (!s) { bad('Không tìm thấy bản ghi lương này, hãy tải lại trang'); return; }
-  var comp = '<div class="kv"><span>Lương cơ bản</span><span>' + vnd(Number(s.base) || 0) + '</span></div>' +
-    '<div class="kv"><span>Phụ cấp</span><span>' + vnd(Number(s.allowance) || 0) + '</span></div>' +
+  if (!s) { bad('Không tìm thấy bản ghi lương này. Hãy tải lại trang.'); return; }
+  var comp = '<div class="kv"><span>Lương theo hợp đồng và phụ cấp tính đóng bảo hiểm</span><span>' + vnd(Number(s.base) || 0) + '</span></div>' +
+    '<div class="kv"><span>Phụ cấp chịu thuế, không đóng bảo hiểm</span><span>' + vnd(Number(s.allowance) || 0) + '</span></div>' +
     '<div class="kv"><span>Thưởng</span><b' + ((Number(s.bonus) || 0) > 0 ? ' class="pos"' : '') + '>' + vnd(Number(s.bonus) || 0) + '</b></div>' +
     ((Number(s.exempt) || 0) ? '<div class="kv"><span>Thu nhập miễn thuế</span><span>' + vnd(Number(s.exempt)) + '</span></div>' : '') +
     '<hr style="border:0;border-top:1px solid var(--line);margin:8px 0">';
@@ -1709,15 +1709,15 @@ function schedDetail(id){
   var s = S.savings.filter(function(x){ return String(x.id) === String(id); })[0];
   if (!s) { bad('Không tìm thấy sổ này, hãy tải lại trang'); return; }
   var c = s.calc;
-  var h = '<h2>Lịch trả lãi - ' + esc(s.name) + '</h2>';
+  var h = '<h2>Lịch thanh toán – ' + esc(s.name) + '</h2>';
   if (c.warning) h += '<div class="note">⚠ ' + esc(c.warning) + '</div>';
-  h += '<div class="kv"><span>Gốc / lãi suất</span><span>' + vnd(s.principal) + ' · ' + num(s.rate) + '%/năm</span></div>' +
-    '<div class="kv"><span>Tổng lãi đến đáo hạn</span><b>' + vnd(c.totalInterest) + '</b></div>' +
-    '<div class="kv"><span>Ước tính đã nhận</span><span class="pos">' + vnd(c.received) + '</span></div>' +
+  h += '<div class="kv"><span>Tiền gốc / lãi suất năm</span><span>' + vnd(s.principal) + ' · ' + num(s.rate) + '%/năm</span></div>' +
+    '<div class="kv"><span>Tổng lãi dự kiến đến đáo hạn</span><b>' + vnd(c.totalInterest) + '</b></div>' +
+    '<div class="kv"><span>Lãi ước tính đã nhận</span><span class="pos">' + vnd(c.received) + '</span></div>' +
     '<table style="margin-top:10px"><thead><tr><th>Ngày</th><th class="n">Lãi</th><th>Trạng thái</th></tr></thead><tbody>' +
     c.schedule.map(function(x, i){
       var last = i === c.schedule.length - 1;
-      return '<tr><td>' + esc(x.date) + '</td><td class="n">' + vnd(x.interest) + (last ? '<div class="sub">+ hoàn gốc ' + vnd(s.principal) + '</div>' : '') + '</td><td><span class="badge ' + (x.paid ? 'g' : 'o') + '">' + (x.paid ? 'Ước tính đã nhận' : (x.date === S.today ? 'Đến hạn hôm nay' : 'Chờ nhận')) + '</span></td></tr>';
+      return '<tr><td>' + esc(x.date) + '</td><td class="n">' + vnd(x.interest) + (last ? '<div class="sub">+ hoàn trả gốc ' + vnd(s.principal) + '</div>' : '') + '</td><td><span class="badge ' + (x.paid ? 'g' : 'o') + '">' + (x.paid ? 'Lãi ước tính đã nhận' : (x.date === S.today ? 'Đến kỳ hôm nay' : 'Dự kiến nhận')) + '</span></td></tr>';
     }).join('') + '</tbody></table><div class="acts"><button class="btn" id="dc">Đóng</button></div>';
   $('dlgBody').innerHTML = h;
   $('dc').onclick = function(){ $('dlg').close(); };
@@ -1741,14 +1741,14 @@ function drawSalTable(){
   var h = '<div class="pager" style="margin:0 0 12px;justify-content:flex-start"><button type="button" title="Năm trước" data-yr="' + (years[idx - 1] || '') + '"' + (idx <= 0 ? ' disabled' : '') + '>‹</button>' +
     '<button type="button" class="on" data-yr="' + SALV.year + '">' + SALV.year + '</button>' +
     '<button type="button" title="Năm sau" data-yr="' + (years[idx + 1] || '') + '"' + (idx >= years.length - 1 ? ' disabled' : '') + '>›</button></div>';
-  h += '<div class="scroll"><table><thead><tr><th>Tháng</th><th class="n">Gross</th><th class="n">Bảo hiểm</th><th class="n">Thu nhập tính thuế</th><th class="n">Thuế TNCN</th><th class="n">Net</th><th></th></tr></thead><tbody>';
+  h += '<div class="scroll"><table><thead><tr><th>Tháng</th><th class="n">Trước thuế, bảo hiểm</th><th class="n">Bảo hiểm</th><th class="n">Thu nhập tính thuế</th><th class="n">Thuế TNCN</th><th class="n">Thực nhận</th><th></th></tr></thead><tbody>';
   var tg = 0, ti = 0, tt = 0, tn = 0;
   rows.forEach(function(s){
     var c = s.calc;
     tg += c.gross || 0; ti += c.insurance || 0; tt += c.tax || 0; tn += c.net || 0;
     h += '<tr><td><b>' + esc(s.month) + '</b></td><td class="n">' + vnd(c.gross) + '</td><td class="n">' + vnd(c.insurance) + '</td><td class="n">' + vnd(c.taxBase) + '</td><td class="n neg">' + vnd(c.tax) + '</td><td class="n pos"><b>' + vnd(c.net) + '</b></td><td><button class="lnk" data-act="detail" data-key="' + esc(s.id) + '">Chi tiết</button>' + acts('salary', s.id) + '</td></tr>';
   });
-  h += '</tbody></table></div><div class="sub" style="margin-top:8px">Năm ' + esc(SALV.year) + ': ' + rows.length + ' tháng · gross ' + vnd(tg) + ' · bảo hiểm ' + vnd(ti) + ' · thuế TNCN ' + vnd(tt) + ' · net ' + vnd(tn) + '</div>';
+  h += '</tbody></table></div><div class="sub" style="margin-top:8px">Năm ' + esc(SALV.year) + ': ' + rows.length + ' tháng · trước thuế, bảo hiểm ' + vnd(tg) + ' · bảo hiểm ' + vnd(ti) + ' · thuế TNCN ' + vnd(tt) + ' · thực nhận ' + vnd(tn) + '</div>';
   box.innerHTML = h;
 }
 
@@ -1786,7 +1786,7 @@ function drawSalChart(){
   var lastR = raises.length ? raises[raises.length - 1] : null;
 
   var h = '<div class="sc-stats">' +
-    '<div><div class="sub">Gross cố định hiện tại</div><div class="v">' + vnd(last.fixed) + '</div></div>' +
+    '<div><div class="sub">Thu nhập không gồm thưởng hiện tại</div><div class="v">' + vnd(last.fixed) + '</div></div>' +
     '<div><div class="sub">Tăng từ ' + esc(first.month) + '</div><div class="v ' + (since > 0 ? 'pos' : '') + '">' + (since == null ? '—' : (since > 0 ? '+' : '') + (since * 100).toFixed(1).replace('.', ',') + '%') + '</div></div>' +
     '<div><div class="sub">Số lần tăng lương</div><div class="v">' + raises.length + '</div></div>' +
     '<div><div class="sub">Lần tăng gần nhất</div><div class="v">' + (lastR ? esc(lastR.month) : '—') + '</div></div></div>';
@@ -1797,7 +1797,7 @@ function drawSalChart(){
   var top = niceMax(maxV * 1.08), n = rows.length, slot = pw / n, bw = Math.min(24, slot * 0.62);
   function X(i){ return L + slot * (i + 0.5); }
   function Y(v){ return T + ph - (v / top) * ph; }
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Biểu đồ lương gross theo tháng, đánh dấu các lần tăng lương">';
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Biểu đồ thu nhập trước thuế, bảo hiểm theo tháng và các lần tăng thu nhập">';
   var ticks = 4;
   for (var t = 0; t <= ticks; t++){
     var v = top * t / ticks, y = Y(v);
@@ -1837,14 +1837,14 @@ function drawSalChart(){
   });
   svg += '</svg>';
 
-  h += '<div class="legend" style="margin-bottom:6px"><span><i class="dot" style="background:#bfd3f5"></i> Tổng gross tháng (gồm thưởng)</span> ' +
-    '<span><i class="dot" style="background:#2563eb"></i> Gross cố định (không thưởng)</span> ' +
+  h += '<div class="legend" style="margin-bottom:6px"><span><i class="dot" style="background:#bfd3f5"></i> Tổng thu nhập (gồm thưởng)</span> ' +
+    '<span><i class="dot" style="background:#2563eb"></i> Thu nhập không gồm thưởng</span> ' +
     '<span><i class="dot" style="background:#16a34a"></i> Lần tăng lương</span></div>' +
     '<div class="sc-wrap chart-scroll" role="region" aria-label="Biểu đồ lương, cuộn ngang để xem thêm" tabindex="0">' + svg + '<div class="sc-tip" id="scTip"></div></div>';
 
   // bảng các lần tăng
   h += '<h3 style="margin:16px 0 8px">Các lần tăng lương</h3>';
-  if (!raises.length) h += '<div class="sub">Chưa có lần tăng nào trong dữ liệu (so sánh gross không gồm thưởng giữa các tháng liên tiếp).</div>';
+  if (!raises.length) h += '<div class="sub">Chưa có lần tăng nào trong dữ liệu (so sánh thu nhập trước thuế, bảo hiểm không gồm thưởng giữa các tháng liên tiếp).</div>';
   else {
     h += '<div class="scroll"><table><thead><tr><th>Từ tháng</th><th class="n">Trước</th><th class="n">Sau</th><th class="n">Tăng thêm</th><th class="n">%</th></tr></thead><tbody>';
     raises.slice().reverse().forEach(function(rz){
@@ -1852,7 +1852,7 @@ function drawSalChart(){
     });
     h += '</tbody></table></div>';
   }
-  h += '<div class="sub" style="margin-top:8px">Lần tăng = gross không gồm thưởng của tháng cao hơn tháng liền trước, nên tháng có thưởng không bị tính nhầm là tăng lương. Chỉ hiển thị đến tháng hiện tại.</div>';
+  h += '<div class="sub" style="margin-top:8px">Lần tăng được ghi nhận khi thu nhập không gồm thưởng cao hơn tháng liền trước. Tiền thưởng không được tính là tăng thu nhập. Chỉ hiển thị đến tháng hiện tại.</div>';
   box.innerHTML = h;
 
   var tip = $('scTip'), wrap = box.querySelector('.sc-wrap');
@@ -1861,7 +1861,7 @@ function drawSalChart(){
     tip.textContent = '';
     function line(txt, strong){ var e = document.createElement(strong ? 'b' : 'div'); e.textContent = txt; tip.appendChild(e); if (strong) tip.appendChild(document.createElement('br')); }
     line(vnd(r.fixed), true);
-    line('Gross cố định · ' + r.month);
+    line('Thu nhập không gồm thưởng · ' + r.month);
     if (r.bonus) line('Thưởng ' + vnd(r.bonus) + ' → tổng ' + vnd(r.gross));
     if (rz) line('Tăng ' + vnd(rz.diff) + (rz.pct == null ? '' : ' (+' + (rz.pct * 100).toFixed(1).replace('.', ',') + '%)'));
     tip.style.display = 'block';
@@ -1881,16 +1881,16 @@ function drawSalChart(){
   });
 }
 function rSal(){
-  var h = '<div class="note">Tính thuế TNCN từ tiền lương theo biểu lũy tiến 5 bậc (5% / 10% / 20% / 30% / 35%) và mức giảm trừ gia cảnh áp dụng từ kỳ tính thuế 2026. Mọi tham số (giảm trừ, tỷ lệ BH, trần đóng, bậc thuế) chỉnh được ở tab Cài đặt. Ứng dụng chỉ mang tính tham khảo; số liệu quyết toán thực tế theo chứng từ của đơn vị chi trả.</div>';
-  h += '<div class="card" style="margin-bottom:20px"><h3 style="margin-top:0">Biểu đồ lương &amp; các lần tăng lương</h3><div id="salChart"></div></div>';
+  var h = '<div class="note">Thuế thu nhập cá nhân (TNCN) và bảo hiểm bắt buộc được ước tính theo các tham số có hiệu lực trong tháng. Có thể điều chỉnh mức giảm trừ, tỷ lệ bảo hiểm, mức trần và biểu thuế trong Cài đặt. Ứng dụng chỉ mang tính tham khảo; số liệu quyết toán thực tế theo chứng từ của đơn vị chi trả.</div>';
+  h += '<div class="card" style="margin-bottom:20px"><h3 style="margin-top:0">Biểu đồ thu nhập và các lần tăng</h3><div id="salChart"></div></div>';
   h += '<div class="row"><h2>Lương theo tháng</h2><button class="btn" data-act="add" data-ent="salary">+ Thêm tháng</button></div><div id="salTbl"></div>';
   h += '<div class="row" style="margin-top:20px"><h2>Máy tính nhanh</h2><button class="btn ghost" id="qtoggle" aria-expanded="' + (SALV.calcOpen ? 'true' : 'false') + '">' + (SALV.calcOpen ? 'Ẩn máy tính ▴' : 'Hiện máy tính ▾') + '</button></div>';
   h += '<div class="grid" id="qwrap"' + (SALV.calcOpen ? '' : ' hidden') + '><div class="card"><h3>Máy tính nhanh</h3>' +
-    '<label>Lương gross / tháng (₫)</label><input id="qg" type="number" placeholder="VD: 30000000">' +
-    '<label>Hoặc lương net mong muốn (₫) → tìm gross</label><input id="qn" type="number" placeholder="VD: 25000000">' +
+    '<label>Thu nhập trước thuế, bảo hiểm (gross/tháng, ₫)</label><input id="qg" type="number" placeholder="VD: 30000000">' +
+    '<label>Hoặc thu nhập thực nhận (net/tháng, ₫)</label><input id="qn" type="number" placeholder="VD: 25000000">' +
     '<label>Số người phụ thuộc</label><input id="qd" type="number" value="' + (Number(S.config.defaultDependents) || 0) + '">' +
     '<label>Tính theo quy định của tháng</label><input id="qm" type="month" value="' + S.today.slice(0,7) + '">' +
-    '<div class="acts"><button class="btn ghost" id="qbn">Net → Gross</button><button class="btn" id="qbg">Gross → Net</button></div><div class="err" id="qe"></div></div>' +
+    '<div class="acts"><button class="btn ghost" id="qbn">Tính trước thuế</button><button class="btn" id="qbg">Tính thực nhận</button></div><div class="err" id="qe"></div></div>' +
     '<div class="card" id="qres"><h3>Kết quả</h3><div class="sub">Nhập số liệu và bấm tính.</div></div></div>';
   $('t-sal').innerHTML = h;
   $('qtoggle').onclick = function(){
@@ -1910,14 +1910,14 @@ function rSal(){
   }
   $('qbg').onclick = function(){
     var g = Number($('qg').value); $('qe').textContent = '';
-    if (!(g > 0)) { $('qe').textContent = 'Nhập lương gross hợp lệ'; toast('Nhập lương gross hợp lệ', 'warn'); return; }
+    if (!(g > 0)) { $('qe').textContent = 'Nhập thu nhập trước thuế, bảo hiểm lớn hơn 0.'; toast('Nhập thu nhập trước thuế, bảo hiểm lớn hơn 0.', 'warn'); return; }
     busy($('qbg'), 'Đang tính...', call('calcSalary', {base: g, dependents: $('qd').value, month: $('qm').value || S.today.slice(0,7)}).then(function(c){ showRes(c); })).catch(function(e){ $('qe').textContent = e.message; bad(e.message); });
   };
   $('qbn').onclick = function(){
     var n = Number($('qn').value); $('qe').textContent = '';
-    if (!(n > 0)) { $('qe').textContent = 'Nhập lương net hợp lệ'; toast('Nhập lương net hợp lệ', 'warn'); return; }
+    if (!(n > 0)) { $('qe').textContent = 'Nhập thu nhập thực nhận lớn hơn 0.'; toast('Nhập thu nhập thực nhận lớn hơn 0.', 'warn'); return; }
     busy($('qbn'), 'Đang tính...', call('grossFromNet', {net: n, dependents: $('qd').value, month: $('qm').value || S.today.slice(0,7)})).then(function(r){
-      showRes(r.calc, '<div class="big" style="margin-bottom:8px">Gross ≈ ' + vnd(r.gross) + '</div><div class="sub" style="margin-bottom:8px">Giả định toàn bộ gross là lương đóng bảo hiểm.</div>');
+      showRes(r.calc, '<div class="big" style="margin-bottom:8px">Thu nhập trước thuế, bảo hiểm ≈ ' + vnd(r.gross) + '</div><div class="sub" style="margin-bottom:8px">Giả định toàn bộ thu nhập trước thuế, bảo hiểm là lương làm căn cứ đóng bảo hiểm.</div>');
     }).catch(function(e){ $('qe').textContent = e.message; bad(e.message); });
   };
 }
@@ -1947,7 +1947,7 @@ function prevMonth(m){
 function openPeriodBatch(){
   var from = S.today.slice(0, 7), base = cfgAt(from), ref = cfgAt(prevMonth(from)), touched = {};
   var h = '<h2>Thêm giai đoạn áp dụng</h2><form id="pf">' +
-    '<div class="note" style="margin:0">Các ô bên dưới đang điền sẵn giá trị của <b id="prefm"></b> (tháng liền trước tháng bắt đầu) để bạn tham khảo. Chỉ những ô khác với giá trị đang áp dụng tại tháng bắt đầu mới được lưu cho giai đoạn này (ô đổi được tô vàng). Đổi tháng bắt đầu thì các ô bạn chưa sửa tự cập nhật theo tháng liền trước đó.</div>' +
+    '<div class="note" style="margin:0">Các ô bên dưới hiển thị sẵn giá trị của <b id="prefm"></b> (tháng liền trước tháng bắt đầu) để bạn tham khảo. Chỉ những ô khác với giá trị đang áp dụng tại tháng bắt đầu mới được lưu cho giai đoạn này (ô đã thay đổi được tô vàng). Khi đổi tháng bắt đầu, các ô chưa chỉnh sửa được cập nhật theo tháng liền trước.</div>' +
     '<div class="two"><div><label>Áp dụng từ tháng</label><input id="pfrom" type="month" value="' + esc(from) + '"></div>' +
     '<div><label>Đến hết tháng (trống = không giới hạn)</label><input id="pto" type="month"></div></div>' +
     '<label>Ghi chú</label><input id="pnote" type="text" placeholder="VD: Quy định 2024-2025">';
@@ -1978,7 +1978,7 @@ function openPeriodBatch(){
     inputs.forEach(function(el){ if (!touched[el.dataset.pk]) el.value = ref[el.dataset.pk]; });
     refresh();
   });
-  $('pc').onclick = function(){ $('dlg').close(); toast('Đã hủy, không lưu thay đổi', 'info'); };
+  $('pc').onclick = function(){ $('dlg').close(); toast('Đã hủy. Không lưu thay đổi.', 'info'); };
   $('pf').onsubmit = function(ev){
     ev.preventDefault();
     $('perr').textContent = '';
@@ -2013,12 +2013,12 @@ function lookupHtml(){
   var changed = keys.filter(function(k){ return src[k] && src[k].src; });
   var show = perOnlyChanged ? changed : keys;
   var h = '<div class="lk"><div class="row" style="margin:0 0 8px"><b>Cài đặt áp dụng tại tháng ' + esc(perMonth) + '</b><span class="sub">' + changed.length + '/' + keys.length + ' tham số do giai đoạn thay đổi</span></div>';
-  if (!show.length) h += '<div class="sub">Tháng này không có giai đoạn nào thay đổi tham số, đang dùng toàn bộ cài đặt gốc.</div>';
+  if (!show.length) h += '<div class="sub">Tháng này không có giai đoạn nào thay đổi tham số, đang dùng toàn bộ giá trị gốc.</div>';
   else {
     h += '<div class="scroll"><table><thead><tr><th>Tham số</th><th>Giá trị</th><th>Nguồn</th></tr></thead><tbody>' + show.map(function(k){
       var o = src[k];
       return '<tr class="' + (o.src ? 'ov' : '') + '"><td><b>' + esc(k) + '</b><div class="sub">' + esc(desc[k] || '') + '</div></td><td class="v">' + esc(o.value) + '</td><td>' +
-        (o.src ? '<span class="badge o">Giai đoạn ' + esc(periodLabel(o.src.from, o.src.to)) + '</span>' : '<span class="sub">Cài đặt gốc</span>') + '</td></tr>';
+        (o.src ? '<span class="badge o">Giai đoạn ' + esc(periodLabel(o.src.from, o.src.to)) + '</span>' : '<span class="sub">Giá trị gốc</span>') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
   }
   return h + '</div>';
@@ -2039,9 +2039,9 @@ function drawPeriods(){
 
   var h = '<div class="pl"><div><label>Tra cứu nhanh theo giai đoạn</label><select id="perSel"><option value="">— Chọn giai đoạn —</option>' +
     groups.map(function(g){ return '<option value="' + esc(g.k) + '"' + (g.k === perFilter ? ' selected' : '') + '>' + esc(periodLabel(g.from, g.to)) + '</option>'; }).join('') + '</select></div>' +
-    '<div><label>…hoặc xem cài đặt tại tháng</label><input type="month" id="perMonth" value="' + esc(perMonth) + '" placeholder="yyyy-mm"></div>' +
-    '<div style="flex:0 0 auto"><label style="display:flex;gap:6px;align-items:center;margin:0 0 10px"><input type="checkbox" id="perOnly"' + (perOnlyChanged ? ' checked' : '') + ' style="width:auto"> Chỉ hiện tham số bị thay đổi</label></div>' +
-    (perFilter || perMonth ? '<div style="flex:0 0 auto"><button class="btn ghost" id="perClear" type="button">Bỏ chọn</button></div>' : '') + '</div>';
+    '<div><label>Hoặc xem cài đặt tại tháng</label><input type="month" id="perMonth" value="' + esc(perMonth) + '" placeholder="yyyy-mm"></div>' +
+    '<div style="flex:0 0 auto"><label style="display:flex;gap:6px;align-items:center;margin:0 0 10px"><input type="checkbox" id="perOnly"' + (perOnlyChanged ? ' checked' : '') + ' style="width:auto"> Chỉ hiện tham số có hiệu lực theo giai đoạn</label></div>' +
+    (perFilter || perMonth ? '<div style="flex:0 0 auto"><button class="btn ghost" id="perClear" type="button">Xóa bộ lọc</button></div>' : '') + '</div>';
   h += lookupHtml();
   h += '<div class="scroll"><table><thead><tr><th>Từ tháng</th><th>Đến hết tháng</th><th>Tham số</th><th>Giá trị mới</th><th>Ghi chú</th><th></th></tr></thead><tbody>' +
     slice.map(function(p){
@@ -2069,7 +2069,7 @@ function drawPeriods(){
 }
 function rCfg(){
   var h = '<div class="row"><h2>Giai đoạn áp dụng</h2><button class="btn" data-act="addPeriod">+ Thêm giai đoạn</button></div>';
-  h += '<div class="note">Dùng khi quy định thay đổi theo thời gian (VD: trần BHXH tăng từ 07/2026, lương tối thiểu vùng năm 2027). Bấm "+ Thêm giai đoạn", chọn "Từ tháng" và (tùy chọn) "Đến hết tháng", form hiện sẵn giá trị của tháng liền trước để tham khảo; sửa ô nào thì chỉ ô đó được lưu (mỗi tham số thay đổi thành một dòng bên dưới, bấm Sửa để chỉnh từng dòng). Sau tháng kết thúc, tham số quay về giá trị trước đó. Mỗi tháng lương luôn tính theo tham số có hiệu lực tại chính tháng đó, nên thêm giai đoạn mới không làm đổi kết quả các tháng cũ. Giá trị gốc cho các tháng chưa thuộc giai đoạn nào lấy từ sheet CauHinh.</div>';
+  h += '<div class="note">Dùng để quản lý tham số theo từng khoảng thời gian, chẳng hạn mức trần đóng bảo hiểm hoặc biểu thuế. Chọn tháng bắt đầu và tháng kết thúc (tùy chọn); chỉ lưu các tham số khác với giá trị đang áp dụng tại tháng bắt đầu. Giai đoạn bắt đầu muộn hơn được ưu tiên. Kết quả của mỗi tháng phụ thuộc vào tham số có hiệu lực trong tháng đó; thay đổi giai đoạn có thể ảnh hưởng các tháng thuộc phạm vi áp dụng. Khi không có giai đoạn phù hợp, ứng dụng dùng giá trị gốc trong trang tính CauHinh.</div>';
   h += '<div id="perBox"></div>';
   $('t-cfg').innerHTML = h;
   drawPeriods();

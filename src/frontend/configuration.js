@@ -23,7 +23,7 @@ function prevMonth(m){
 function openPeriodBatch(){
   var from = S.today.slice(0, 7), base = cfgAt(from), ref = cfgAt(prevMonth(from)), touched = {};
   var h = '<h2>Thêm giai đoạn áp dụng</h2><form id="pf">' +
-    '<div class="note" style="margin:0">Các ô bên dưới đang điền sẵn giá trị của <b id="prefm"></b> (tháng liền trước tháng bắt đầu) để bạn tham khảo. Chỉ những ô khác với giá trị đang áp dụng tại tháng bắt đầu mới được lưu cho giai đoạn này (ô đổi được tô vàng). Đổi tháng bắt đầu thì các ô bạn chưa sửa tự cập nhật theo tháng liền trước đó.</div>' +
+    '<div class="note" style="margin:0">Các ô bên dưới hiển thị sẵn giá trị của <b id="prefm"></b> (tháng liền trước tháng bắt đầu) để bạn tham khảo. Chỉ những ô khác với giá trị đang áp dụng tại tháng bắt đầu mới được lưu cho giai đoạn này (ô đã thay đổi được tô vàng). Khi đổi tháng bắt đầu, các ô chưa chỉnh sửa được cập nhật theo tháng liền trước.</div>' +
     '<div class="two"><div><label>Áp dụng từ tháng</label><input id="pfrom" type="month" value="' + esc(from) + '"></div>' +
     '<div><label>Đến hết tháng (trống = không giới hạn)</label><input id="pto" type="month"></div></div>' +
     '<label>Ghi chú</label><input id="pnote" type="text" placeholder="VD: Quy định 2024-2025">';
@@ -54,7 +54,7 @@ function openPeriodBatch(){
     inputs.forEach(function(el){ if (!touched[el.dataset.pk]) el.value = ref[el.dataset.pk]; });
     refresh();
   });
-  $('pc').onclick = function(){ $('dlg').close(); toast('Đã hủy, không lưu thay đổi', 'info'); };
+  $('pc').onclick = function(){ $('dlg').close(); toast('Đã hủy. Không lưu thay đổi.', 'info'); };
   $('pf').onsubmit = function(ev){
     ev.preventDefault();
     $('perr').textContent = '';
@@ -89,12 +89,12 @@ function lookupHtml(){
   var changed = keys.filter(function(k){ return src[k] && src[k].src; });
   var show = perOnlyChanged ? changed : keys;
   var h = '<div class="lk"><div class="row" style="margin:0 0 8px"><b>Cài đặt áp dụng tại tháng ' + esc(perMonth) + '</b><span class="sub">' + changed.length + '/' + keys.length + ' tham số do giai đoạn thay đổi</span></div>';
-  if (!show.length) h += '<div class="sub">Tháng này không có giai đoạn nào thay đổi tham số, đang dùng toàn bộ cài đặt gốc.</div>';
+  if (!show.length) h += '<div class="sub">Tháng này không có giai đoạn nào thay đổi tham số, đang dùng toàn bộ giá trị gốc.</div>';
   else {
     h += '<div class="scroll"><table><thead><tr><th>Tham số</th><th>Giá trị</th><th>Nguồn</th></tr></thead><tbody>' + show.map(function(k){
       var o = src[k];
       return '<tr class="' + (o.src ? 'ov' : '') + '"><td><b>' + esc(k) + '</b><div class="sub">' + esc(desc[k] || '') + '</div></td><td class="v">' + esc(o.value) + '</td><td>' +
-        (o.src ? '<span class="badge o">Giai đoạn ' + esc(periodLabel(o.src.from, o.src.to)) + '</span>' : '<span class="sub">Cài đặt gốc</span>') + '</td></tr>';
+        (o.src ? '<span class="badge o">Giai đoạn ' + esc(periodLabel(o.src.from, o.src.to)) + '</span>' : '<span class="sub">Giá trị gốc</span>') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
   }
   return h + '</div>';
@@ -115,9 +115,9 @@ function drawPeriods(){
 
   var h = '<div class="pl"><div><label>Tra cứu nhanh theo giai đoạn</label><select id="perSel"><option value="">— Chọn giai đoạn —</option>' +
     groups.map(function(g){ return '<option value="' + esc(g.k) + '"' + (g.k === perFilter ? ' selected' : '') + '>' + esc(periodLabel(g.from, g.to)) + '</option>'; }).join('') + '</select></div>' +
-    '<div><label>…hoặc xem cài đặt tại tháng</label><input type="month" id="perMonth" value="' + esc(perMonth) + '" placeholder="yyyy-mm"></div>' +
-    '<div style="flex:0 0 auto"><label style="display:flex;gap:6px;align-items:center;margin:0 0 10px"><input type="checkbox" id="perOnly"' + (perOnlyChanged ? ' checked' : '') + ' style="width:auto"> Chỉ hiện tham số bị thay đổi</label></div>' +
-    (perFilter || perMonth ? '<div style="flex:0 0 auto"><button class="btn ghost" id="perClear" type="button">Bỏ chọn</button></div>' : '') + '</div>';
+    '<div><label>Hoặc xem cài đặt tại tháng</label><input type="month" id="perMonth" value="' + esc(perMonth) + '" placeholder="yyyy-mm"></div>' +
+    '<div style="flex:0 0 auto"><label style="display:flex;gap:6px;align-items:center;margin:0 0 10px"><input type="checkbox" id="perOnly"' + (perOnlyChanged ? ' checked' : '') + ' style="width:auto"> Chỉ hiện tham số có hiệu lực theo giai đoạn</label></div>' +
+    (perFilter || perMonth ? '<div style="flex:0 0 auto"><button class="btn ghost" id="perClear" type="button">Xóa bộ lọc</button></div>' : '') + '</div>';
   h += lookupHtml();
   h += '<div class="scroll"><table><thead><tr><th>Từ tháng</th><th>Đến hết tháng</th><th>Tham số</th><th>Giá trị mới</th><th>Ghi chú</th><th></th></tr></thead><tbody>' +
     slice.map(function(p){
@@ -145,7 +145,7 @@ function drawPeriods(){
 }
 function rCfg(){
   var h = '<div class="row"><h2>Giai đoạn áp dụng</h2><button class="btn" data-act="addPeriod">+ Thêm giai đoạn</button></div>';
-  h += '<div class="note">Dùng khi quy định thay đổi theo thời gian (VD: trần BHXH tăng từ 07/2026, lương tối thiểu vùng năm 2027). Bấm "+ Thêm giai đoạn", chọn "Từ tháng" và (tùy chọn) "Đến hết tháng", form hiện sẵn giá trị của tháng liền trước để tham khảo; sửa ô nào thì chỉ ô đó được lưu (mỗi tham số thay đổi thành một dòng bên dưới, bấm Sửa để chỉnh từng dòng). Sau tháng kết thúc, tham số quay về giá trị trước đó. Mỗi tháng lương luôn tính theo tham số có hiệu lực tại chính tháng đó, nên thêm giai đoạn mới không làm đổi kết quả các tháng cũ. Giá trị gốc cho các tháng chưa thuộc giai đoạn nào lấy từ sheet CauHinh.</div>';
+  h += '<div class="note">Dùng để quản lý tham số theo từng khoảng thời gian, chẳng hạn mức trần đóng bảo hiểm hoặc biểu thuế. Chọn tháng bắt đầu và tháng kết thúc (tùy chọn); chỉ lưu các tham số khác với giá trị đang áp dụng tại tháng bắt đầu. Giai đoạn bắt đầu muộn hơn được ưu tiên. Kết quả của mỗi tháng phụ thuộc vào tham số có hiệu lực trong tháng đó; thay đổi giai đoạn có thể ảnh hưởng các tháng thuộc phạm vi áp dụng. Khi không có giai đoạn phù hợp, ứng dụng dùng giá trị gốc trong trang tính CauHinh.</div>';
   h += '<div id="perBox"></div>';
   $('t-cfg').innerHTML = h;
   drawPeriods();

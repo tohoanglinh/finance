@@ -10,7 +10,7 @@ const AI_CHAT_SYSTEM = [
 /** p.messages: [{role:'user'|'assistant', text}] - lịch sử hội thoại do trình duyệt giữ, tối đa 12 lượt gần nhất */
 function aiChat_(p) {
   const cfg = aiConfig_();
-  if (!cfg.key) throw new Error('Chưa cấu hình khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
+  if (!cfg.key) throw new Error('Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
   let msgs = (p && p.messages ? p.messages : []).slice(-12).map(function (m) {
     return { role: m && m.role === 'assistant' ? 'assistant' : 'user', text: String(m && m.text || '').trim().slice(0, 2000) };
   }).filter(function (m) { return m.text; });

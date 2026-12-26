@@ -232,7 +232,7 @@ function simulate_(b, sc) {
 
 function aiSimulate_(p) {
   const cfg = aiConfig_();
-  if (!cfg.key) throw new Error('Chưa cấu hình khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
+  if (!cfg.key) throw new Error('Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
   const text = String(p && p.text || '').trim();
   if (!text) throw new Error('Hãy mô tả tình huống bạn muốn mô phỏng');
   if (text.length > 600) throw new Error('Mô tả quá dài (tối đa 600 ký tự)');
