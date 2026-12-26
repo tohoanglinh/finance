@@ -1,15 +1,16 @@
 # Deploy finance to the existing Google Apps Script web app
 
-This workflow changes only the source of the selected Apps Script project and updates
-its existing versioned deployment. It does not create a project, deployment,
+By default this workflow updates HEAD source for the existing test deployment (/dev)
+using clasp push. Optional manual versioned mode updates the existing /exec deployment.
+It does not create a project, deployment,
 spreadsheet, or change Script Properties. The app manifest is preserved exactly.
 No Google credentials or IDs belong in GitHub source code or chat.
 
 ## One-time setup
 
 1. In Apps Script, open the **existing** project. Under Project Settings copy the
-   Script ID; under Deploy > Manage deployments, select the active web app with
-   the URL you already use, copy its Deployment ID and note its current version.
+   Script ID. For optional versioned /exec mode only, copy the existing active
+   web app's Deployment ID under Deploy > Manage deployments.
    Back up the spreadsheet and any unpublished editor changes privately.
 2. Enable the Apps Script API at https://script.google.com/home/usersettings.
 3. Install Node.js 22 or newer and run
@@ -35,33 +36,43 @@ No Google credentials or IDs belong in GitHub source code or chat.
    repository secrets:
    - `CLASP_CREDENTIALS`: paste the clipboard content from step 5.
    - `GAS_SCRIPT_ID`: existing project's Script ID, not the spreadsheet ID.
-   - `GAS_DEPLOYMENT_ID`: existing deployed web app's Deployment ID, not the full URL.
+   - `GAS_DEPLOYMENT_ID` (optional; versioned mode only): existing /exec deployment ID,
+     not the test/HEAD deployment ID or full URL.
    Clear the clipboard afterwards (`printf '' | pbcopy`).
 7. In GitHub Actions > Deploy Apps Script > Run workflow, select master and
-   **verify**. This is a read-only preflight; review the logs. If it reports
-   differences between the GitHub and live source, compare privately before proceeding.
-   If there are remote-only files, unpublished edits, or differing manifests,
-   the job stops rather than overwriting them.
-8. Run the workflow with **deploy** to update the same deployment, if needed.
-   Open your original /exec URL while signed in, confirm the finance dashboard
-   loads and existing transactions/balances are present, and check the Script
-   Properties in Project Settings without sharing any values. If the deployed
-   source already matches GitHub, no new version is created.
+   **verify** and target **head**. This read-only preflight checks source inventory,
+   manifest, authorization and HEAD equality. If HEAD differs, reconcile privately:
+   back up editor changes and commit them to GitHub, or supply a full ancestor commit
+   SHA in the optional baseline field if its source exactly matches remote HEAD.
+   Remote-only files, unknown edits and differing manifests stop the job.
+8. Run **deploy**, target **head**, with the same verified baseline if needed.
+   Open your original /dev URL while signed in, confirm the finance dashboard
+   loads and existing transactions/balances are present, and check Script Properties
+   privately. If HEAD already matches GitHub, nothing is uploaded.
+   For optional /exec updates, manually select target **versioned** instead; run
+   verify before deploy and configure GAS_DEPLOYMENT_ID.
 9. Only after verification, add repository Actions variable
    `GAS_AUTO_DEPLOY` with value `true` in the Variables tab. Future changes
-   to the tracked Apps Script files on master will deploy automatically.
+   to the tracked Apps Script files on master will push to HEAD automatically.
+   The previous master commit is the safe baseline. Before activation, relevant pushes run read-only verification instead.
+   Changes to workflow files alone trigger checks but cannot upload different source. If a run was missed or failed, manually verify/deploy
+   with the last known matching ancestor SHA before resuming.
 
 ## Operations
 
 Treat GitHub master as the source of truth; avoid editing Apps Script directly.
 The workflow refuses to overwrite unexpected files, differing manifests, and
-unpublished remote code unless that code already matches GitHub. If you
+remote code unless that code matches GitHub or the safe baseline (the previous
+master revision for automatic HEAD pushes, an explicit ancestor SHA for manual
+HEAD runs, or the deployed version for versioned mode). If you
 intentionally add source files or change the manifest, adapt/review the
 deployment checks first. Google Apps Script's push is a whole-project write,
 not an atomic edit. No runtime spreadsheet data is accessed by the workflow.
 Keep the existing script project and deployment; do not create or archive a
-deployment. To roll back, disable GAS_AUTO_DEPLOY and use Deploy > Manage
-deployments > Edit to select the earlier version on the same deployment. Reconcile
-GitHub and the editor head before re-enabling automatic deployment. A failed run
+deployment. To roll back HEAD, revert the relevant source commit on GitHub and
+verify/deploy using the current remote HEAD's matching commit as baseline if needed.
+For /exec rollback, disable GAS_AUTO_DEPLOY and use Deploy > Manage deployments >
+Edit to select the earlier version on the same deployment. Reconcile GitHub and
+editor HEAD before re-enabling automatic deployment. A failed run
 may leave new source in the editor without changing the live version; review
 before retrying. OAuth tokens may need renewed authorization; never commit them.
