@@ -37,7 +37,10 @@ PY
 clasp_safe() {
   local label="$1"
   shift
-  if ! clasp --user finance-ci --json "$@" > "$work/output.json" 2> "$work/error.log"; then
+  local -a format=(--json)
+  # Push does not need machine-readable output. Keep the regular CLI path.
+  if [[ "$1" == push ]]; then format=(); fi
+  if ! clasp --user finance-ci "${format[@]}" "$@" > "$work/output.json" 2> "$work/error.log"; then
     echo "::error::Clasp failed during $label."
     # Do not print raw CLI output, since it may contain OAuth values or source.
     # Emit only fixed diagnostic categories and an optional numeric source line.
@@ -72,6 +75,11 @@ elif re.search(r'etimedout|econnreset|enotfound|network|temporarily unavailable'
     print("Diagnostic: transient network or service failure.")
 else:
     print("Diagnostic: unclassified clasp failure (details withheld for security).")
+    # Only fixed, allowlisted diagnostic terms, never arbitrary output or IDs.
+    terms = set(re.findall(r"[a-z_]+", msg))
+    allowed = ("error", "failed", "invalid", "request", "response", "project", "script", "file", "files", "local", "remote", "root", "directory", "path", "permission", "authentication", "authorization", "scope", "token", "manifest", "syntax", "server", "api", "push", "force", "unknown", "internal", "empty", "unsupported", "cannot", "undefined", "typeerror", "referenceerror", "enoent", "eacces", "gaxioserror", "aborted", "conflict", "disabled", "not", "allowed", "denied", "content", "json", "timeout")
+    print("Diagnostic markers: " + ", ".join(t for t in allowed if t in terms))
+    print("CLI output lengths: " + ", ".join(str(pathlib.Path(p).stat().st_size) for p in sys.argv[1:]))
 PY
     exit 1
   fi
