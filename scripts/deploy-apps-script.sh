@@ -38,7 +38,41 @@ clasp_safe() {
   local label="$1"
   shift
   if ! clasp --user finance-ci --json "$@" > "$work/output.json" 2> "$work/error.log"; then
-    echo "::error::Clasp failed during $label. Check Google authorization, IDs and API access."
+    echo "::error::Clasp failed during $label."
+    # Do not print raw CLI output, since it may contain OAuth values or source.
+    # Emit only fixed diagnostic categories and an optional numeric source line.
+    python3 - "$work/error.log" "$work/output.json" <<'PY'
+import pathlib, re, sys
+msg = "\n".join(pathlib.Path(p).read_text(errors="replace") for p in sys.argv[1:]).lower()
+if re.search(r'insufficient (authentication )?scope|insufficientpermissions|access.token.scope.insufficient', msg):
+    print("Diagnostic: OAuth token lacks required write scope.")
+elif re.search(r'permission.denied|forbidden|not authorized|does not have permission|access denied|caller does not have permission', msg):
+    print("Diagnostic: Google denied project write access.")
+elif re.search(r'invalid.grant|unauthenticated|invalid.credentials|token has been expired|401', msg):
+    print("Diagnostic: OAuth authorization expired or invalid.")
+elif re.search(r'syntax.error|syntaxerror|parse error|unexpected token', msg):
+    print("Diagnostic: Apps Script rejected the source syntax.")
+    line = re.search(r'\bline\s*[:=]?\s*(\d{1,5})\b', msg)
+    if line: print("Source line: " + line.group(1))
+elif re.search(r'path.traversal|escapes project|security.error|symlink|outside.*root', msg):
+    print("Diagnostic: clasp blocked a local project path.")
+elif re.search(r'manifest|appsscript\.json', msg):
+    print("Diagnostic: manifest or source inventory was rejected.")
+elif re.search(r'unknown option|unrecognized option|unknown command', msg):
+    print("Diagnostic: clasp command or option rejected.")
+elif re.search(r'no files|no local files|no source files', msg):
+    print("Diagnostic: clasp found no uploadable files.")
+elif re.search(r'quota|rate.limit|resource.exhausted|429', msg):
+    print("Diagnostic: Google API quota or rate limit.")
+elif re.search(r'invalid.argument|bad request|400', msg):
+    print("Diagnostic: Google rejected the request (invalid argument).")
+elif re.search(r'not found|404', msg):
+    print("Diagnostic: Google project or resource not found.")
+elif re.search(r'etimedout|econnreset|enotfound|network|temporarily unavailable', msg):
+    print("Diagnostic: transient network or service failure.")
+else:
+    print("Diagnostic: unclassified clasp failure (details withheld for security).")
+PY
     exit 1
   fi
 }
