@@ -2,15 +2,47 @@
 
 ## Phát triển và bảo trì
 
-Mã nguồn chính nằm trong `src/`; **không sửa trực tiếp** `Code.gs` hoặc `Index.html` vì đây là các tệp được tạo tự động. Khi thay đổi mã:
+### Tự cập nhật mã nguồn (không cần AI)
 
-```sh
-node scripts/build-apps-script.js
-node --test tests/*.test.js
-node scripts/build-apps-script.js --check
-```
+1. Cài Git và Node.js 22 trở lên. Lần đầu, mở Terminal và tải repository:
 
-Commit cả mã nguồn và tệp tạo ra. GitHub Actions kiểm tra và tự đồng bộ HEAD (xem [DEPLOYMENT.md](DEPLOYMENT.md)). Không cần cài gói npm để tạo tệp và chạy kiểm thử đơn vị; dùng Node.js 22 trở lên. Xem [cấu trúc mã nguồn](ARCHITECTURE.md) và [quy ước thuật ngữ](TERMINOLOGY.md).
+   ```sh
+   git clone https://github.com/tohoanglinh/finance.git
+   cd finance
+   ```
+
+2. Trước mỗi lần sửa, lấy mã mới nhất và tạo nhánh riêng (đổi tên nhánh cho mỗi lần cập nhật):
+
+   ```sh
+   git switch master
+   git pull --ff-only origin master
+   git switch -c fix/my-update
+   ```
+
+3. Mở thư mục bằng trình soạn thảo (ví dụ VS Code). Sửa giao diện trong `src/frontend/` hoặc xử lý dữ liệu trong `src/backend/`. **Không sửa trực tiếp `Code.gs` hoặc `Index.html`** vì đây là các tệp được tạo tự động. Xem [kiến trúc](ARCHITECTURE.md) và [quy ước thuật ngữ](TERMINOLOGY.md).
+
+4. Tạo lại tệp triển khai và kiểm thử (không cần cài thêm gói npm):
+
+   ```sh
+   node scripts/build-apps-script.js
+   node --test tests/*.test.js
+   node scripts/build-apps-script.js --check
+   ```
+
+5. Nếu kiểm thử đều đạt, lưu và đẩy thay đổi lên GitHub:
+
+   ```sh
+   git status
+   git add src Code.gs Index.html tests
+   git diff --cached
+   git commit -m "Describe your changes"
+   git push -u origin fix/my-update
+   ```
+
+   Thêm riêng các tệp khác nếu cần. Không commit khóa API, OAuth credentials hoặc dữ liệu tài chính.
+
+6. Trên GitHub, tạo Pull Request từ nhánh của bạn vào `master`. Chờ **Finance checks** đạt rồi bấm **Merge pull request**.
+7. Mở [Actions → Deploy Apps Script](https://github.com/tohoanglinh/finance/actions) và kiểm tra lần chạy tự động thành công. Sau đó tải lại đường dẫn `/dev` hiện có. Không cần chạy clasp hoặc dán mã vào Apps Script. Nếu triển khai lỗi, xem nhật ký và [DEPLOYMENT.md](DEPLOYMENT.md) trước khi thử lại.
 
 ## Cài đặt mới (không áp dụng cho dự án hiện có)
 
