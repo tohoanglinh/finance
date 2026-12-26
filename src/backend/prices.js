@@ -29,10 +29,17 @@ function refreshPrices_(onlySymbol, background) {
 function refreshPricesRun_(onlySymbol) {
   return (function () {
     const only = String(onlySymbol || '').toUpperCase().trim();
-    const rows = readAll_('price').filter(function (r) {
+    const candidates = readAll_('price').filter(function (r) {
       return String(r.auto || '').trim() !== '' && (!only || String(r.symbol).toUpperCase() === only);
     });
-    if (!rows.length) return { updated: 0, results: [] };
+    const rejected = [];
+    const rows = candidates.filter(function (r) {
+      const auto = String(r.auto || '').trim(), fx = String(r.fx || '').trim();
+      const ok = !/^\s*=/.test(String(r.symbol || '')) && /^[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)?$/.test(auto) && (!fx || /^[A-Za-z]{3}$/.test(fx));
+      if (!ok) rejected.push({symbol: r.symbol, ok: false, error: 'Nguồn giá hoặc mã tiền tệ không hợp lệ.'});
+      return ok;
+    });
+    if (!rows.length) return { updated: 0, results: rejected };
     const ss = ss_();
     let tmp = ss.getSheetByName(AUTO_SHEET);
     if (!tmp) tmp = ss.insertSheet(AUTO_SHEET);
@@ -64,7 +71,7 @@ function refreshPricesRun_(onlySymbol) {
     const sh = ss.getSheetByName(sc.sheet);
     const colOf = function (key) { return sc.cols.findIndex(function (c) { return c[0] === key; }) + 1; };
     const today = today_();
-    const results = [];
+    const results = rejected;
     let updated = 0;
     withLock_(function () {   // chỉ giữ khóa lưu dữ liệu trong lúc ghi kết quả (rất nhanh)
     const current = new Map();

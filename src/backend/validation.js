@@ -110,3 +110,16 @@ function checkTxOversell_(before, after, syms, prefix) {
   });
 }
 
+
+// Sheets diễn giải chuỗi bắt đầu bằng dấu bằng như công thức. Chỉ cho phép dữ liệu thuần.
+function rejectFormula_(v) {
+  if (typeof v === 'string' && /^\s*=/.test(v)) throw new Error('Không nhập công thức vào trường dữ liệu. Hãy nhập giá trị hoặc văn bản thuần.');
+}
+function rejectRecordFormula_(ent, rec) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) throw new Error('Thiếu dữ liệu hợp lệ.');
+  SCHEMA[ent].cols.forEach(function (c) {
+    const v = rec[c[0]];
+    if (v !== null && v !== undefined && ['string','number','boolean'].indexOf(typeof v) < 0) throw new Error('Kiểu dữ liệu không hợp lệ.');
+    rejectFormula_(v);
+  });
+}

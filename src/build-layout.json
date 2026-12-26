@@ -5,6 +5,7 @@
     "src/backend/spreadsheet.js",
     "src/backend/prices.js",
     "src/backend/validation.js",
+    "src/backend/integrity.js",
     "src/backend/record-operations.js",
     "src/backend/configuration.js",
     "src/backend/dates.js",

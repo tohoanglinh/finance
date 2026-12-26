@@ -17,7 +17,7 @@ const AI_SYSTEM = [
 function aiConfig_() {
   const p = PropertiesService.getScriptProperties();
   const provider = String(p.getProperty('AI_PROVIDER') || 'gemini').trim().toLowerCase();
-  if (provider !== 'gemini' && provider !== 'anthropic') throw new Error('AI_PROVIDER phải là "gemini" hoặc "anthropic" (đang là "' + provider + '")');
+  if (provider !== 'gemini' && provider !== 'anthropic') throw new Error('AI_PROVIDER phải là "gemini" hoặc "anthropic".');
   const key = String(p.getProperty(provider === 'gemini' ? 'GEMINI_API_KEY' : 'ANTHROPIC_API_KEY') || '').trim();
   const model = String(p.getProperty('AI_MODEL') || AI_DEFAULT_MODEL[provider]).trim();
   return { provider: provider, key: key, model: model };
@@ -127,19 +127,21 @@ function aiCall_(cfg, system, user, opts) {
     headers = { 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01' };
     payload = { model: cfg.model, max_tokens: 1500, system: system, messages: msgs.map(function (m) { return { role: m.role, content: m.text }; }) };
   }
-  const res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true });
+  let res;
+  try {
+    res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true, followRedirects: false });
+  } catch (e) { throw new Error('Không thể kết nối dịch vụ AI. Hãy thử lại sau.'); }
   const code = res.getResponseCode(), body = res.getContentText();
   let j = null;
   try { j = JSON.parse(body); } catch (e) { /* không phải JSON */ }
   if (code < 200 || code >= 300) {
-    const em = j && j.error ? (j.error.message || JSON.stringify(j.error)) : body;
     const hint = (code === 400 || code === 404) ? ' Kiểm tra lại khóa API và tên model (thuộc tính AI_MODEL).' : (code === 401 || code === 403) ? ' Khóa API không đúng hoặc chưa được cấp quyền.' : (code === 429 ? ' Đã vượt giới hạn gọi, thử lại sau.' : '');
-    throw new Error('AI (' + cfg.provider + ') báo lỗi ' + code + ': ' + String(em).slice(0, 300) + '.' + hint);
+    throw new Error('AI (' + cfg.provider + ') báo lỗi ' + code + '.' + hint);
   }
   let text = '', cut = false;
   if (cfg.provider === 'gemini') {
     const c = j && j.candidates && j.candidates[0];
-    if (!c || !c.content || !c.content.parts) throw new Error('AI không trả về nội dung' + (j && j.promptFeedback && j.promptFeedback.blockReason ? ' (bị chặn: ' + j.promptFeedback.blockReason + ')' : ''));
+    if (!c || !c.content || !c.content.parts) throw new Error('AI không trả về nội dung hoặc yêu cầu bị chặn.');
     text = c.content.parts.filter(function (x) { return x.text && !x.thought; }).map(function (x) { return x.text; }).join('');
     cut = c.finishReason === 'MAX_TOKENS';
   } else {
@@ -147,6 +149,7 @@ function aiCall_(cfg, system, user, opts) {
     cut = j && j.stop_reason === 'max_tokens';
   }
   text = text.trim();
+  if (cfg.key) text = text.split(cfg.key).join('[đã ẩn khóa API]');
   if (!text) throw new Error('AI trả về nội dung trống, hãy thử lại');
   return cut ? text + '\n\n(Câu trả lời bị cắt do giới hạn độ dài.)' : text;
 }

@@ -7,6 +7,11 @@ function doGet() {
 }
 
 function api(action, p) {
+  // Kiểm tra chỉ đọc chạy riêng, không gọi ensureSetup_ hay tự phục hồi schema.
+  if (action === 'integrityCheck') {
+    try { return { ok: true, data: integrityCheck_() }; }
+    catch (e) { return { ok: false, error: 'Không thể kiểm tra dữ liệu. Kiểm tra quyền truy cập bảng tính hoặc thử lại sau.' }; }
+  }
   const run = function () {
     switch (action) {
       case 'bootstrap': return { ok: true, data: bootstrap_() };

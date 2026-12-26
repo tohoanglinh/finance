@@ -125,6 +125,7 @@ function writeRows_(ent, sh, writes) {
   if (!writes.length) return;
   const sc = SCHEMA[ent], numeric = NUMERIC[ent] || [];
   const ordered = writes.slice().sort(function (a, b) { return a.row - b.row; });
+  ordered.forEach(function (w) { rejectRecordFormula_(ent, w.record); });
   const max = ordered[ordered.length - 1].row, capacity = sh.getMaxRows();
   if (max > capacity) sh.insertRowsAfter(capacity, max - capacity);
   const groups = [];
@@ -180,7 +181,8 @@ function findRow_(sh, sc, keyName, keyVal) {
 
 function save_(ent, rec) {
   const sc = SCHEMA[ent];
-  if (!sc) throw new Error('Thực thể không hợp lệ');
+  if (!Object.prototype.hasOwnProperty.call(SCHEMA, ent)) throw new Error('Thực thể không hợp lệ');
+  rejectRecordFormula_(ent, rec);
   return withLock_(function () {
     const sh = ss_().getSheetByName(sc.sheet);
     const keyName = sc.key || 'id';

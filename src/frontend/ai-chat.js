@@ -5,7 +5,7 @@ function drawChat(){
   var box = $('chatBox'); if (!box) return;
   var ready = !!(S && S.aiReady);
   var h = '<div class="row" style="margin:0"><h3 style="margin:0">Hỏi đáp với AI</h3>' + (CHAT.length ? '<button class="btn ghost" id="chatClear" type="button">Xóa cuộc trò chuyện</button>' : '') + '</div>' +
-    '<div class="sub" style="margin-top:4px">Hỏi về tài sản, tiết kiệm, đầu tư, thu nhập và chi tiêu. Nội dung câu hỏi, tối đa 12 tin nhắn gần nhất và số liệu tổng hợp (có thể gồm tên khoản chi) được gửi cho AI. Lịch sử trên trang sẽ mất khi tải lại.</div>';
+    '<div class="sub" style="margin-top:4px">Hỏi về tài sản, tiết kiệm, đầu tư, thu nhập và chi tiêu. Nội dung câu hỏi, tối đa 12 tin nhắn gần nhất và số liệu tổng hợp (có thể gồm tên khoản chi) được gửi cho AI. Lịch sử trên trang sẽ mất khi tải lại, không đồng nghĩa với xóa dữ liệu ở nhà cung cấp. Không nhập khóa API, mật khẩu hoặc thông tin định danh nhạy cảm.</div>';
   if (!ready) h += '<div class="note" style="margin-top:8px">Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README để bật tính năng này.</div>';
   if (!CHAT.length && ready) h += '<div class="chips">' + CHAT_SUGGEST.map(function(q, i){ return '<button type="button" data-q="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>';
   if (CHAT.length || chatBusy){

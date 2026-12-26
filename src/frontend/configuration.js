@@ -146,9 +146,39 @@ function drawPeriods(){
 function rCfg(){
   var h = '<div class="row"><h2>Giai đoạn áp dụng</h2><button class="btn" data-act="addPeriod">+ Thêm giai đoạn</button></div>';
   h += '<div class="note">Dùng để quản lý tham số theo từng khoảng thời gian, chẳng hạn mức trần đóng bảo hiểm hoặc biểu thuế. Chọn tháng bắt đầu và tháng kết thúc (tùy chọn); chỉ lưu các tham số khác với giá trị đang áp dụng tại tháng bắt đầu. Giai đoạn bắt đầu muộn hơn được ưu tiên. Kết quả của mỗi tháng phụ thuộc vào tham số có hiệu lực trong tháng đó; thay đổi giai đoạn có thể ảnh hưởng các tháng thuộc phạm vi áp dụng. Khi không có giai đoạn phù hợp, ứng dụng dùng giá trị gốc trong trang tính CauHinh.</div>';
-  h += '<div id="perBox"></div>';
+  h += '<div id="perBox"></div><div id="integrityPanel"></div>';
   $('t-cfg').innerHTML = h;
   drawPeriods();
+  drawIntegrityPanel();
 }
 
 
+
+// Kết quả chỉ giữ trong trang hiện tại; không đưa thông tin dòng hoặc số liệu vào AI.
+var INTEGRITY_REPORT = null, INTEGRITY_BUSY = false, INTEGRITY_ERROR = '';
+function drawIntegrityPanel(){
+  var box = $('integrityPanel'); if (!box) return;
+  var h = '<div class="card" style="margin-top:20px"><div class="row" style="margin:0 0 8px"><h3>Kiểm tra tính toàn vẹn dữ liệu</h3><button class="btn ghost" type="button" data-act="integrity"' +
+    (INTEGRITY_BUSY ? ' disabled' : '') + '>' + (INTEGRITY_BUSY ? 'Đang kiểm tra…' : 'Kiểm tra dữ liệu') + '</button></div>' +
+    '<div class="sub">Kiểm tra các trang tính, dữ liệu không hợp lệ, bản ghi trùng, công thức và lịch sử giao dịch. Chỉ đọc; không tự sửa, không gửi dữ liệu cho AI.</div><div role="status" aria-live="polite">';
+  if (INTEGRITY_ERROR) h += '<div class="neg" style="margin-top:10px">' + esc(INTEGRITY_ERROR) + '</div>';
+  if (INTEGRITY_REPORT) {
+    var r = INTEGRITY_REPORT;
+    h += '<div style="margin-top:10px"><b>' + (r.errors ? 'Phát hiện lỗi cần kiểm tra' : r.warnings ? 'Có cảnh báo cần xem lại' : r.complete ? 'Không phát hiện vấn đề trong phạm vi kiểm tra' : 'Chưa kiểm tra toàn bộ dữ liệu') + '</b></div>' +
+      '<div class="sub">' + num(r.sheets,0) + ' trang tính · ' + num(r.rows,0) + ' dòng · ' + num(r.errors,0) + ' lỗi · ' + num(r.warnings,0) + ' cảnh báo</div>' +
+      '<div class="sub">Thời điểm kiểm tra: ' + esc(new Date(r.checkedAt).toLocaleString('vi-VN')) + '</div>';
+    if (!r.complete) h += '<div class="warn">Kết quả chưa đầy đủ do giới hạn số dòng.</div>';
+    if (r.findings.length) h += '<div class="scroll" style="margin-top:8px"><table><thead><tr><th>Mức độ</th><th>Trang tính</th><th>Dòng</th><th>Vấn đề</th></tr></thead><tbody>' +
+      r.findings.map(function(f){ return '<tr><td class="' + (f.level === 'error' ? 'neg' : 'warn') + '">' + (f.level === 'error' ? 'Lỗi' : 'Cảnh báo') + '</td><td>' + esc(f.sheet) + '</td><td>' + (f.row ? esc(f.row) : '—') + '</td><td style="white-space:normal;min-width:170px">' + esc(f.message) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    if (r.omitted) h += '<div class="sub">Còn ' + num(r.omitted,0) + ' vấn đề không hiển thị; chỉ hiện tối đa 200 kết quả.</div>';
+    h += '<div class="sub" style="margin-top:8px">Đối chiếu dòng tương ứng trong Google Sheets trước khi chỉnh sửa. Kết quả chỉ phản ánh thời điểm kiểm tra.</div>';
+  }
+  box.innerHTML = h + '</div></div>';
+}
+function runIntegrityCheck(){
+  if (INTEGRITY_BUSY) return;
+  INTEGRITY_BUSY = true; INTEGRITY_REPORT = null; INTEGRITY_ERROR = ''; drawIntegrityPanel();
+  call('integrityCheck').then(function(r){ INTEGRITY_REPORT = r; })
+    .catch(function(){ INTEGRITY_ERROR = 'Không thể kiểm tra dữ liệu. Hãy thử lại sau.'; })
+    .then(function(){ INTEGRITY_BUSY = false; drawIntegrityPanel(); });
+}

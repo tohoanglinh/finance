@@ -35,6 +35,7 @@ window.google = {script:{run:{
   withSuccessHandler(fn){const chain={success:fn,withFailureHandler(fail){this.failure=fail;return this},api(action,p){
     window.__calls.push({action,p});
     if(action==='bootstrap') this.success({ok:true,data:demo});
+    else if(action==='integrityCheck') this.success({ok:true,data:{checkedAt:'2026-12-26T00:00:00Z',sheets:8,rows:20,errors:1,warnings:1,complete:true,omitted:0,findings:[{sheet:'Luong',row:3,level:'error',code:'DUPLICATE_MONTH',message:'Tháng lương trùng.'},{sheet:'TietKiem',row:2,level:'warning',code:'FORMULA',message:'Có công thức.'}]}});
     else if(action==='save' && p.entity==='spend'){
       const record={...p.record,id:p.record.id||'TC-NEW'};
       demo.spends=demo.spends.filter(x=>x.id!==record.id);demo.spends.push(record);
@@ -88,6 +89,12 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
         for(const label of terminology[tab]||[]) assert.ok(visible.includes(label),`${width}px ${tab} missing ${label}`);
         if(screenshots&&[390,1440].includes(width)&&['dash','sav','spend','sal'].includes(tab))await page.screenshot({path:path.join(screenshots,tab+'-'+width+'.png'),fullPage:false});
       }
+      await page.locator('nav button[data-t="cfg"]').click();
+      await page.locator('[data-act="integrity"]').click();
+      await page.waitForSelector('#integrityPanel table');
+      const report=await page.locator('#integrityPanel').innerText();
+      assert.ok(report.includes('Tháng lương trùng.')&&report.includes('Luong'));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),'integrity report overflow');
       await page.locator('nav button[data-t="dash"]').click();
       await page.locator('.hero [data-go="sav"]').click();
       assert.equal(await page.locator('#t-sav').evaluate(e=>e.classList.contains('on')),true);
