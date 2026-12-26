@@ -32,6 +32,8 @@ jobs:
       - name: Install browser test tooling
         run: |
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - name: Check responsive UI with synthetic data
         run: node tests/ui-smoke.js
+      - name: Check iPhone 11 in WebKit
+        run: UI_BROWSER=webkit node tests/ui-smoke.js

@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { chromium } = require('playwright');
+const { chromium, webkit, devices } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
 const ctx = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8'), ctx);
@@ -19,7 +19,7 @@ const data = {
   tx:[{id:'DT-001',date:'2026-02-02',symbol:'DEMO',assetType:'STOCK',side:'BUY',qty:1000,price:100000,fee:20000,currency:'VND'}],
   price:[{symbol:'DEMO',price:125000,updated:'2026-12-26'}],
   salary:Array.from({length:12},(_,i)=>({id:'LG-'+i,month:'2026-'+String(i+1).padStart(2,'0'),base:i<6?40000000:44000000,bonus:i===11?5000000:0,dependents:1})),
-  period:[{id:'AD-001',from:'2026-07',key:'capSocial',value:'50600000'}],
+  period:[{id:'AD-001',from:'2026-07',key:'capSocial',value:'50600000'},{id:'AD-002',from:'2026-01',to:'2026-06',key:'capSocial',value:'46800000',note:'Giai đoạn thử nghiệm'}],
   expense:[{id:'CT-001',name:'Nhà ở',amount:12000000,status:'active',from:'2026-01'},{id:'CT-002',name:'Utility',amount:8000000,status:'active',from:'2026-01'},{id:'CT-003',name:'Others',amount:1000000,status:'active',from:'2026-01'}],
   spend:[{id:'TC-001',month:'2026-12',name:'Nhà ở',amount:11000000}]
 };
@@ -50,10 +50,11 @@ const html = fs.readFileSync(path.join(ROOT,'Index.html'),'utf8').replace('</hea
 const screenshots=process.env.UI_SCREENSHOTS;
 if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
 (async()=>{
-  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+  const ios=process.env.UI_BROWSER==='webkit';
+  const browser=ios?await webkit.launch({headless:true}):await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
   try {
-    for(const width of [360,390,768,1440]){
-      const page=await browser.newPage({viewport:{width,height:width<700?780:900},deviceScaleFactor:1,hasTouch:width<700});
+    for(const width of ios?[414]:[360,390,414,768,1440]){
+      const page=await browser.newPage(ios?devices['iPhone 11']:{viewport:{width,height:width<700?780:900},deviceScaleFactor:1,hasTouch:width<700});
       const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
       await page.setContent(html);
@@ -84,6 +85,28 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
         assert.equal(status.current,1);
         assert.ok(status.selectedVisible,`${width}px ${tab} nav clipped`);
         assert.ok(status.tables,`${tab} missing scroll labels`);
+        if(width<=620){
+          const cells=await page.locator('#t-'+tab+' .scroll table :is(thead th,tbody td):first-child:not([colspan])').evaluateAll(els=>els.filter(e=>e.getBoundingClientRect().width>0).map(e=>({
+            text:e.textContent.trim().slice(0,80),width:e.getBoundingClientRect().width
+          })));
+          for(const cell of cells)assert.ok(cell.width>=103,`${width}px ${tab} collapsed first column: ${JSON.stringify(cell)}`);
+        }
+        if(tab==='cfg'&&width<=620){
+          const dateLayout=await page.locator('#perBox tbody td:first-child b').evaluateAll(els=>els.map(el=>{
+            const range=document.createRange();range.selectNodeContents(el);
+            return {text:el.textContent,lines:new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size};
+          }));
+          assert.ok(dateLayout.length>=2,'expected two period dates');
+          for(const date of dateLayout)assert.equal(date.lines,1,`${width}px wrapped month: ${JSON.stringify(date)}`);
+          const scroll=await page.locator('#perBox .scroll').evaluate(el=>{
+            const first=el.querySelector('tbody td:first-child'),before=first.getBoundingClientRect().left;
+            const max=el.scrollWidth-el.clientWidth;el.scrollLeft=Math.min(max,120);
+            const after=first.getBoundingClientRect().left;const moved=el.scrollLeft;el.scrollLeft=0;
+            return {max,moved,delta:Math.abs(after-before)};
+          });
+          assert.ok(scroll.max>0&&scroll.moved>0,`${width}px settings table cannot scroll horizontally`);
+          assert.ok(scroll.delta<=2,`${width}px first column not sticky: ${JSON.stringify(scroll)}`);
+        }
         const visible=await page.locator('#t-'+tab).innerText();
         const terminology={sav:['Lãi tích lũy ước tính'],inv:['Lãi/lỗ đã thực hiện','Lãi/lỗ chưa thực hiện'],spend:['Utility','Others','Chi thực tế'],sal:['Thu nhập'],ai:['tên khoản chi']};
         for(const label of terminology[tab]||[]) assert.ok(visible.includes(label),`${width}px ${tab} missing ${label}`);
