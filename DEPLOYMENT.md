@@ -58,6 +58,10 @@ No Google credentials or IDs belong in GitHub source code or chat.
    Changes to workflow files alone trigger checks but cannot upload different source. If a run was missed or failed, manually verify/deploy
    with the last known matching ancestor SHA before resuming.
 
+## Build before deployment
+
+The editable source is in `src/`; root `Code.gs` and `Index.html` are generated, committed outputs. Run `node scripts/build-apps-script.js` after source changes, then `node --test tests/*.test.js` and commit the source and outputs together. CI runs `node scripts/build-apps-script.js --check` and rejects stale generated files before Google authorization. Only the same three root Apps Script files are staged for clasp; `src/`, tests, scripts and documentation are never uploaded. Local clasp uses `.claspignore` as an additional safeguard. Prefer the guarded GitHub workflow over direct local push. See [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Operations
 
 Treat GitHub master as the source of truth; avoid editing Apps Script directly.

@@ -17,6 +17,8 @@ fi
 }
 
 repo="$PWD"
+# Refuse stale artifacts before preparing OAuth credentials or connecting to Google.
+node "$repo/scripts/build-apps-script.js" --check
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export HOME="$work/home"

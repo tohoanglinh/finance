@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tài chính cá nhân</title>
+<style>
+<!-- FINANCE_STYLES -->
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <h1>💰 Tài chính cá nhân</h1>
+  <nav id="nav">
+    <button data-t="dash" class="on">Tổng quan</button>
+    <button data-t="sav">Tiết kiệm</button>
+    <button data-t="inv">Đầu tư</button>
+    <button data-t="spend">Chi tiêu</button>
+    <button data-t="sal">Lương &amp; Thuế</button>
+    <button data-t="ai">✨ AI</button>
+    <button data-t="cfg">Cài đặt</button>
+  </nav>
+</div></header>
+<main>
+  <section id="t-dash" class="tab on"><div class="boot" role="status" aria-live="polite"><div class="ring"></div><div>Đang tải dữ liệu<span class="dots"></span></div><div class="sub">Lần mở đầu có thể mất vài giây</div></div></section>
+  <section id="t-sav" class="tab"></section>
+  <section id="t-inv" class="tab"></section>
+  <section id="t-spend" class="tab"></section>
+  <section id="t-sal" class="tab"></section>
+  <section id="t-ai" class="tab"></section>
+  <section id="t-cfg" class="tab"></section>
+</main>
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+<dialog id="cdlg"><div class="dlg"><h2 id="cTitle">Xác nhận</h2><p id="cMsg"></p><div class="acts"><button type="button" class="btn ghost" id="cNo">Hủy</button><button type="button" class="btn danger" id="cYes">Xóa</button></div></div></dialog>
+<div id="toasts" popover="manual"></div>
+
+<script>
+<!-- FINANCE_SCRIPTS -->
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+// ===================== GIÁ TỰ ĐỘNG (GOOGLEFINANCE) =====================
+const AUTO_SHEET = 'GiaTuDong';
+
+/**
+ * Lấy giá hiện tại cho các mã có "Mã Google Finance" bằng hàm GOOGLEFINANCE của Google Sheets
+ * (qua một sheet ẩn). Mã nước ngoài có tiền tệ gốc khác VND sẽ được nhân tỷ giá GOOGLEFINANCE("CURRENCY:USDVND").
+ * Mã không lấy được giá thì giữ nguyên giá nhập tay.
+ */
+function refreshPrices_(onlySymbol, background) {
+  const props = PropertiesService.getScriptProperties();
+  // Tự lấy giá ở nền (mở app) chỉ chạy tối đa 1 lần / 30 phút, tránh chạy lặp khi Google không trả giá
+  if (background) {
+    const last = Number(props.getProperty('LAST_BG_REFRESH')) || 0;
+    if (Date.now() - last < 30 * 60 * 1000) return { updated: 0, results: [], skipped: true };
+  }
+  // Khóa riêng của người dùng, KHÔNG phải khóa lưu dữ liệu: trong lúc chờ Google tính giá thì vẫn lưu/sửa/xóa bình thường
+  const rl = LockService.getUserLock();
+  if (!rl.tryLock(1000)) return { updated: 0, results: [], busy: true };
+  try {
+    if (background) props.setProperty('LAST_BG_REFRESH', String(Date.now()));
+    return refreshPricesRun_(onlySymbol);
+  } finally { rl.releaseLock(); }
+}
+
+function refreshPricesRun_(onlySymbol) {
+  return (function () {
+    const only = String(onlySymbol || '').toUpperCase().trim();
+    const rows = readAll_('price').filter(function (r) {
+      return String(r.auto || '').trim() !== '' && (!only || String(r.symbol).toUpperCase() === only);
+    });
+    if (!rows.length) return { updated: 0, results: [] };
+    const ss = ss_();
+    let tmp = ss.getSheetByName(AUTO_SHEET);
+    if (!tmp) tmp = ss.insertSheet(AUTO_SHEET);
+    try { if (tmp.isSheetHidden()) tmp.showSheet(); } catch (e) {}
+    tmp.clear();
+    const n = rows.length;
+    // Sheet này để Google tính công thức; để hiện sẵn cho bạn xem Google trả về gì (cột Giá, Tỷ giá)
+    tmp.getRange(1, 1, 1, 4).setValues([['Mã', 'Mã Google Finance', 'Giá (tiền tệ gốc)', 'Tỷ giá sang VND']])
+      .setFontWeight('bold').setBackground('#e8f0fe');
+    const labels = rows.map(function (r) { return [r.symbol, String(r.auto).trim()]; });
+    tmp.getRange(2, 1, n, 2).setNumberFormat('@').setValues(labels);
+    const formulas = rows.map(function (r) {
+      const tk = String(r.auto).trim().replace(/"/g, '');
+      const cur = String(r.fx || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
+      return ['=GOOGLEFINANCE("' + tk + '")',
+              (cur && cur !== 'VND') ? '=GOOGLEFINANCE("CURRENCY:' + cur + 'VND")' : '=1'];
+    });
+    tmp.getRange(2, 3, n, 2).setFormulas(formulas);
+    let vals = [];
+    // GOOGLEFINANCE trả "Loading..." một lúc rồi mới có số: chờ tối đa ~12 giây
+    for (let k = 0; k < 6; k++) {
+      Utilities.sleep(k === 0 ? 1000 : 2000);
+      SpreadsheetApp.flush();
+      vals = tmp.getRange(2, 3, n, 2).getValues();
+      const loading = vals.some(function (v) { return String(v[0]) === 'Loading...' || String(v[1]) === 'Loading...' || v[0] === '' || v[1] === ''; });
+      if (!loading) break;
+    }
+    const sc = SCHEMA.price;
+    const sh = ss.getSheetByName(sc.sheet);
+    const colOf = function (key) { return sc.cols.findIndex(function (c) { return c[0] === key; }) + 1; };
+    const today = today_();
+    const results = [];
+    let updated = 0;
+    withLock_(function () {   // chỉ giữ khóa lưu dữ liệu trong lúc ghi kết quả (rất nhanh)
+    rows.forEach(function (r, i) {
+      const px = vals[i][0], fx = vals[i][1];
+      if (typeof px === 'number' && px > 0 && typeof fx === 'number' && fx > 0) {
+        const vnd = Math.round(px * fx);
+        const idx = findRow_(sh, sc, 'symbol', r.symbol);
+        if (idx > 0) {
+          sh.getRange(idx, colOf('price')).setNumberFormat('0.########').setValue(vnd);
+          sh.getRange(idx, colOf('updated')).setNumberFormat('@').setValue(today);
+          sh.getRange(idx, colOf('fxNow')).setNumberFormat('0.########').setValue(fx === 1 ? '' : fx);
+          updated++;
+          results.push({ symbol: r.symbol, ok: true, price: vnd });
+        }
+      } else {
+        const why = (typeof px !== 'number' || !(px > 0)) ? 'giá: ' + String(px === '' ? '(trống)' : px) : 'tỷ giá ' + String(r.fx) + '/VND: ' + String(fx === '' ? '(trống)' : fx);
+        results.push({ symbol: r.symbol, ok: false, error: 'Google Finance không trả về giá cho "' + r.auto + '" (' + why + ')' });
+      }
+    });
+    });
+    return { updated: updated, results: results };
+  })();
+}
+

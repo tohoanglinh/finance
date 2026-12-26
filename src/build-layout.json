@@ -1,0 +1,42 @@
+{
+  "server": [
+    "src/backend/schema.js",
+    "src/backend/api.js",
+    "src/backend/spreadsheet.js",
+    "src/backend/prices.js",
+    "src/backend/validation.js",
+    "src/backend/record-operations.js",
+    "src/backend/configuration.js",
+    "src/backend/dates.js",
+    "src/backend/savings.js",
+    "src/backend/portfolio.js",
+    "src/backend/salary.js",
+    "src/backend/dashboard.js",
+    "src/backend/ai-analysis.js",
+    "src/backend/ai-chat.js",
+    "src/backend/simulation.js"
+  ],
+  "client": [
+    "src/frontend/core.js",
+    "src/frontend/navigation.js",
+    "src/frontend/forms.js",
+    "src/frontend/render.js",
+    "src/frontend/ai-analysis.js",
+    "src/frontend/ai-chat.js",
+    "src/frontend/ai-simulation.js",
+    "src/frontend/dashboard.js",
+    "src/frontend/incoming-income.js",
+    "src/frontend/savings-table.js",
+    "src/frontend/spending.js",
+    "src/frontend/savings-details.js",
+    "src/frontend/savings-ladder.js",
+    "src/frontend/investments.js",
+    "src/frontend/salary-details.js",
+    "src/frontend/payment-schedule.js",
+    "src/frontend/salary.js",
+    "src/frontend/configuration.js",
+    "src/frontend/startup.js"
+  ],
+  "stylesheet": "src/frontend/styles.css",
+  "template": "src/frontend/index.template.html"
+}
