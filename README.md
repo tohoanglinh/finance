@@ -1,6 +1,18 @@
 # Quản lý tài chính cá nhân (Google Apps Script)
 
-## Cài đặt (5 phút)
+## Phát triển và bảo trì
+
+Mã nguồn chính nằm trong `src/`; **không sửa trực tiếp** `Code.gs` hoặc `Index.html` vì đây là các tệp được tạo tự động. Khi thay đổi mã:
+
+```sh
+node scripts/build-apps-script.js
+node --test tests/*.test.js
+node scripts/build-apps-script.js --check
+```
+
+Commit cả mã nguồn và tệp tạo ra. GitHub Actions kiểm tra và tự đồng bộ HEAD (xem [DEPLOYMENT.md](DEPLOYMENT.md)). Không cần cài npm packages để build/test; dùng Node.js 22 trở lên. Xem [cấu trúc mã nguồn](ARCHITECTURE.md).
+
+## Cài đặt mới (không áp dụng cho dự án hiện có)
 
 1. Tạo Google Sheet mới (sheets.new), đặt tên tùy ý.
 2. Menu **Tiện ích mở rộng → Apps Script**.
@@ -13,7 +25,7 @@
    - Ai có quyền truy cập: **Chỉ mình tôi**
 5. Cấp quyền khi được hỏi, mở đường link ứng dụng web. Các sheet dữ liệu tự được tạo ở lần mở đầu tiên.
 
-Mỗi lần sửa code: **Triển khai → Quản lý triển khai → Sửa → Phiên bản mới**.
+Với dự án hiện có, dùng quy trình GitHub Actions trong [DEPLOYMENT.md](DEPLOYMENT.md); không tạo lại dự án, bảng tính hoặc đường dẫn triển khai. Chỉ cập nhật bản `/exec` khi cần phát hành phiên bản chính thức.
 
 ## Dữ liệu
 

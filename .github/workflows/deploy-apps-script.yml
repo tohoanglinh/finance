@@ -9,6 +9,9 @@ on:
       - .github/workflows/deploy-apps-script.yml
       - scripts/deploy-apps-script.sh
       - tests/**
+      - src/**
+      - scripts/build-apps-script.js
+      - .claspignore
   workflow_dispatch:
     inputs:
       mode:
@@ -43,6 +46,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+      - name: Check generated Apps Script files
+        run: node scripts/build-apps-script.js --check
       - name: Run regression tests
         run: node --test tests/*.test.js
       - name: Install clasp

@@ -1,0 +1,5 @@
+# Local clasp must only see the generated project files. CI stages these separately.
+**/**
+!Code.gs
+!Index.html
+!appsscript.json
