@@ -121,21 +121,21 @@ function openForm(ent, key, preset){
     f.fields.forEach(function(x){
       if (x.hideIf && x.hideIf(rec)) return;
       var v = rec[x.k] == null ? '' : rec[x.k];
-      h += '<label>' + esc(typeof x.l === 'function' ? x.l(rec) : x.l) + '</label>';
+      h += '<label for="field-' + x.k + '">' + esc(typeof x.l === 'function' ? x.l(rec) : x.l) + '</label>';
       if (x.t === 'select'){
         var oo = typeof x.o === 'function' ? x.o() : x.o;
-        h += '<select data-k="' + x.k + '">' + Object.keys(oo).map(function(o){ return '<option value="' + esc(o) + '"' + (o === v ? ' selected' : '') + '>' + esc(oo[o]) + '</option>'; }).join('') + '</select>';
+        h += '<select id="field-' + x.k + '" data-k="' + x.k + '">' + Object.keys(oo).map(function(o){ return '<option value="' + esc(o) + '"' + (o === v ? ' selected' : '') + '>' + esc(oo[o]) + '</option>'; }).join('') + '</select>';
       } else if (x.t === 'textarea') {
-        h += '<textarea data-k="' + x.k + '" rows="8" placeholder="02/04/2026 6.575.342&#10;05/05/2026 7.232.877&#10;...&#10;16/03/2027 803.068.493">' + esc(v) + '</textarea>';
+        h += '<textarea id="field-' + x.k + '" data-k="' + x.k + '" rows="8" placeholder="02/04/2026 6.575.342&#10;05/05/2026 7.232.877&#10;...&#10;16/03/2027 803.068.493">' + esc(v) + '</textarea>';
       } else if (x.k === 'symbol' && (ent === 'tx' || ent === 'price') && !(ent === 'price' && key)) {
         // Ô Mã: chọn từ các mã đã có (giao dịch + bảng giá) hoặc gõ mã mới
-        h += '<div class="cb"><input data-k="symbol" type="text" autocomplete="off" placeholder="Chọn mã đã có hoặc gõ mã mới" value="' + esc(v) + '">' +
+        h += '<div class="cb"><input id="field-symbol" data-k="symbol" type="text" autocomplete="off" placeholder="Chọn mã đã có hoặc gõ mã mới" value="' + esc(v) + '">' +
           '<button type="button" class="cbtn" tabindex="-1" aria-label="Xổ danh sách mã">▾</button><div class="cbl" hidden></div></div>';
       } else {
-        h += '<input data-k="' + x.k + '" type="' + x.t + '"' + (x.step ? ' step="' + x.step + '"' : '') + (ent === 'price' && x.k === 'symbol' && key ? ' readonly' : '') + ' value="' + esc(v) + '">';
+        h += '<input id="field-' + x.k + '" data-k="' + x.k + '" type="' + x.t + '"' + (x.step ? ' step="' + x.step + '"' : '') + (ent === 'price' && x.k === 'symbol' && key ? ' readonly' : '') + ' value="' + esc(v) + '">';
       }
     });
-    h += '<div class="err" id="ferr"></div><div class="acts"><button type="button" class="btn ghost" id="fc">Hủy</button><button type="submit" class="btn">Lưu</button></div></form>';
+    h += '<div class="err" id="ferr" role="alert"></div><div class="acts"><button type="button" class="btn ghost" id="fc">Hủy</button><button type="submit" class="btn">Lưu</button></div></form>';
     $('dlgBody').innerHTML = h;
     var form = $('f');
     initSymbolCombo(form);

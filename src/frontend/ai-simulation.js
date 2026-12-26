@@ -29,7 +29,7 @@ function simChart(r){
     svg += '<rect x="' + (X(i) - w / 2) + '" y="' + T + '" width="' + w + '" height="' + ph + '" fill="transparent"><title>' + esc(m) + '&#10;Giữ nguyên: ' + vnd(r.base[i]) + '&#10;Kịch bản: ' + vnd(r.scn[i]) + '</title></rect>';
   });
   return '<div class="legend" style="margin:8px 0 4px"><span><i class="dot" style="background:#6b7280"></i> Giữ nguyên như hiện tại</span> <span><i class="dot" style="background:#2563eb"></i> Theo kịch bản</span>' +
-    (lo < 0 ? ' <span><i class="dot" style="background:#dc2626"></i> Chạm mức âm</span>' : '') + '</div>' + svg + '</svg>';
+    (lo < 0 ? ' <span><i class="dot" style="background:#dc2626"></i> Chạm mức âm</span>' : '') + '</div><div class="chart-scroll" role="region" aria-label="Biểu đồ dòng tiền, cuộn ngang để xem thêm" tabindex="0">' + svg + '</svg></div>';
 }
 function drawSim(){
   var box = $('simBox'); if (!box) return;

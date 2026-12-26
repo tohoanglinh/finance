@@ -114,7 +114,7 @@ function drawSalChart(){
   h += '<div class="legend" style="margin-bottom:6px"><span><i class="dot" style="background:#bfd3f5"></i> Tổng gross tháng (gồm thưởng)</span> ' +
     '<span><i class="dot" style="background:#2563eb"></i> Gross cố định (không thưởng)</span> ' +
     '<span><i class="dot" style="background:#16a34a"></i> Lần tăng lương</span></div>' +
-    '<div class="sc-wrap">' + svg + '<div class="sc-tip" id="scTip"></div></div>';
+    '<div class="sc-wrap chart-scroll" role="region" aria-label="Biểu đồ lương, cuộn ngang để xem thêm" tabindex="0">' + svg + '<div class="sc-tip" id="scTip"></div></div>';
 
   // bảng các lần tăng
   h += '<h3 style="margin:16px 0 8px">Các lần tăng lương</h3>';
@@ -141,7 +141,7 @@ function drawSalChart(){
     tip.style.display = 'block';
     var wr = wrap.getBoundingClientRect(), tr = ev.target.getBoundingClientRect();
     var cx = tr.left + tr.width / 2 - wr.left, tw = tip.offsetWidth;
-    tip.style.left = Math.max(0, Math.min(wr.width - tw, cx - tw / 2)) + 'px';
+    tip.style.left = wrap.scrollLeft + Math.max(0, Math.min(wr.width - tw, cx - tw / 2)) + 'px';
     tip.style.top = Math.round(wr.height * 0.58) + 'px';
   }
   function hide(){ tip.style.display = 'none'; }
