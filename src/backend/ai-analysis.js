@@ -149,7 +149,7 @@ function aiCall_(cfg, system, user, opts) {
 
 function aiAnalyze_() {
   const cfg = aiConfig_();
-  if (!cfg.key) throw new Error('Chưa cấu hình khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
+  if (!cfg.key) throw new Error('Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
   // Chống bấm liên tục: mỗi lần gọi tốn tiền / hạn mức
   const cache = CacheService.getUserCache();
   if (cache.get('AI_BUSY')) throw new Error('Vừa gọi AI xong, hãy đợi khoảng 20 giây rồi thử lại');

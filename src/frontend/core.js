@@ -1,7 +1,7 @@
 var S = null;
-var TYPE_LABEL = { DEMAND: 'Không kỳ hạn', TERM_END: 'Có kỳ hạn - lãi cuối kỳ', TERM_MONTHLY: 'Có kỳ hạn - lãi hàng tháng' };
+var TYPE_LABEL = { DEMAND: 'Không kỳ hạn', TERM_END: 'Có kỳ hạn – trả lãi cuối kỳ', TERM_MONTHLY: 'Có kỳ hạn – trả lãi hằng tháng' };
 var CUR_LABEL = { VND: 'VND (₫)', USD: 'USD ($)', EUR: 'EUR (€)', JPY: 'JPY (¥)', SGD: 'SGD (S$)', GBP: 'GBP (£)', HKD: 'HKD (HK$)', AUD: 'AUD (A$)', CNY: 'CNY (¥)', KRW: 'KRW (₩)' };
-var ASSET_LABEL = { STOCK: 'Cổ phiếu', FUND: 'Chứng chỉ quỹ', ETF: 'ETF', OTHER: 'Khác' };
+var ASSET_LABEL = { STOCK: 'Cổ phiếu', FUND: 'Chứng chỉ quỹ', ETF: 'Quỹ ETF', OTHER: 'Khác' };
 
 // ---------- tiện ích ----------
 function $(id){ return document.getElementById(id); }
@@ -51,9 +51,9 @@ function busy(btns, label, promise){
 function call(action, payload){
   return new Promise(function(res, rej){
     var done = false;
-    var timer = setTimeout(function(){ if (!done){ done = true; rej(new Error('Máy chủ phản hồi quá lâu (quá 90 giây). Tải lại trang để kiểm tra dữ liệu rồi thử lại.')); } }, 90000);
+    var timer = setTimeout(function(){ if (!done){ done = true; rej(new Error('Máy chủ chưa phản hồi sau 90 giây. Hãy tải lại trang để kiểm tra dữ liệu trước khi thử lại.')); } }, 90000);
     var fin = function(f, v){ if (done) return; done = true; clearTimeout(timer); f(v); };
-    google.script.run.withSuccessHandler(function(r){ r && r.ok ? fin(res, r.data) : fin(rej, new Error(r ? r.error : 'Lỗi không xác định')); })
+    google.script.run.withSuccessHandler(function(r){ r && r.ok ? fin(res, r.data) : fin(rej, new Error(r ? r.error : 'Đã xảy ra lỗi không xác định')); })
       .withFailureHandler(function(e){ fin(rej, e); }).api(action, payload || {});
   });
 }

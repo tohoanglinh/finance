@@ -10,7 +10,7 @@ node --test tests/*.test.js
 node scripts/build-apps-script.js --check
 ```
 
-Commit cả mã nguồn và tệp tạo ra. GitHub Actions kiểm tra và tự đồng bộ HEAD (xem [DEPLOYMENT.md](DEPLOYMENT.md)). Không cần cài npm packages để build/test; dùng Node.js 22 trở lên. Xem [cấu trúc mã nguồn](ARCHITECTURE.md).
+Commit cả mã nguồn và tệp tạo ra. GitHub Actions kiểm tra và tự đồng bộ HEAD (xem [DEPLOYMENT.md](DEPLOYMENT.md)). Không cần cài gói npm để tạo tệp và chạy kiểm thử đơn vị; dùng Node.js 22 trở lên. Xem [cấu trúc mã nguồn](ARCHITECTURE.md) và [quy ước thuật ngữ](TERMINOLOGY.md).
 
 ## Cài đặt mới (không áp dụng cho dự án hiện có)
 
@@ -29,20 +29,21 @@ Với dự án hiện có, dùng quy trình GitHub Actions trong [DEPLOYMENT.md]
 
 ## Dữ liệu
 
-Toàn bộ dữ liệu nằm trong sheet của bạn: `TietKiem`, `GiaoDichDauTu`, `GiaHienTai`, `Luong`, `CauHinh`. Có thể sửa trực tiếp trên sheet.
+Dữ liệu nằm trong các trang tính `TietKiem`, `GiaoDichDauTu`, `GiaHienTai`, `Luong`, `CauHinh`, `ChiTieu`, `ThucChi` và `GiaiDoan`. Tên trang tính, tiêu đề cột và mã dữ liệu được giữ nguyên để tương thích với dữ liệu hiện có.
 
 ## Công thức
 
-- Tiền không kỳ hạn: chỉ lưu số dư hiện tại, bạn cập nhật tay bằng nút "Cập nhật số dư". Lãi suất là tùy chọn, chỉ dùng để ước tính (gốc × lãi suất × số ngày / 365 từ lần cập nhật gần nhất) và không cộng vào số dư.
+- Tiền gửi không kỳ hạn: chỉ lưu số dư hiện tại, bạn cập nhật thủ công bằng nút "Cập nhật số dư". Lãi suất là tùy chọn, chỉ dùng để ước tính (gốc × lãi suất × số ngày / 365 từ lần cập nhật gần nhất) và không cộng vào số dư.
 - Có kỳ hạn, lãi cuối kỳ: lãi = gốc × lãi suất × số tháng / 12.
-- Có kỳ hạn, lãi hàng tháng: mỗi tháng = gốc × lãi suất / 12.
+- Có kỳ hạn, lãi hằng tháng: mỗi tháng = gốc × lãi suất / 12.
+- Lịch tiền dự kiến nhận: ứng dụng sử dụng tỷ lệ khấu trừ lãi tiết kiệm theo tham số `savingsTaxRate`. Đây là giá trị cấu hình dùng để ước tính, không phải kết luận về nghĩa vụ thuế. Lãi ước tính đã nhận được xác định theo ngày thanh toán, không phải dữ liệu đối soát ngân hàng.
 - Đầu tư: giá vốn bình quân gia quyền (gồm phí mua); thuế bán 0,1% tự tính theo loại tài sản (sửa ở CauHinh).
 - Mã loại trừ: tham số `excludeSymbols` (mặc định `NXPI`, cổ phiếu RSU) liệt kê các mã không cộng vào giá trị danh mục, lãi/lỗ và tổng tài sản; mã vẫn hiện trong bảng danh mục và vẫn tính giá vốn, lãi/lỗ riêng. Sửa trong sheet `CauHinh` hoặc thêm giai đoạn.
-- Lương: BH người lao động 10,5% (có trần), giảm trừ 15,5tr + 6,2tr/người phụ thuộc, biểu thuế tháng 5 bậc 5/10/20/30/35%.
+- Lương: tính thu nhập trước thuế, bảo hiểm (gross) và thu nhập thực nhận (net) theo các tham số thuế và bảo hiểm có hiệu lực trong tháng; các giá trị mặc định có thể điều chỉnh.
 
 ## Giai đoạn áp dụng
 
-Dùng khi quy định thay đổi theo thời gian (biểu thuế, giảm trừ gia cảnh, trần BHXH...). Ở tab **Cài đặt**, bấm **+ Thêm giai đoạn**: form hiện mọi tham số, điền sẵn giá trị của tháng liền trước tháng bắt đầu để tham khảo; bạn chọn "Từ tháng" và (tùy chọn) "Đến hết tháng", rồi sửa các ô cần đổi. Mỗi tham số thay đổi được lưu thành một dòng trong sheet `GiaiDoan`; bấm **Sửa** ở dòng đó để chỉnh riêng. Sau tháng kết thúc, tham số quay về giá trị trước đó (giai đoạn trước hoặc giá trị gốc trong sheet `CauHinh`).
+Dùng khi quy định thay đổi theo thời gian (biểu thuế, giảm trừ gia cảnh, trần BHXH...). Ở tab **Cài đặt**, bấm **+ Thêm giai đoạn**: biểu mẫu hiển thị mọi tham số, điền sẵn giá trị của tháng liền trước tháng bắt đầu để tham khảo; bạn chọn "Từ tháng" và (tùy chọn) "Đến hết tháng", rồi sửa các ô cần đổi. Mỗi tham số thay đổi được lưu thành một dòng trong sheet `GiaiDoan`; bấm **Sửa** ở dòng đó để chỉnh riêng. Sau tháng kết thúc, tham số quay về giá trị trước đó (giai đoạn trước hoặc giá trị gốc trong sheet `CauHinh`).
 
 Bảng giai đoạn hiển thị 10 dòng mỗi trang, mới nhất trước. Ô **Tra cứu nhanh theo giai đoạn** cho chọn một khoảng thời gian (VD 2024-07 → 2025-12): bảng lọc theo khoảng đó và hiện toàn bộ cài đặt áp dụng trong giai đoạn, ghi rõ tham số nào do giai đoạn thay đổi. Hoặc chọn một tháng bất kỳ ở ô **xem cài đặt tại tháng**.
 
@@ -54,18 +55,18 @@ Bảng giai đoạn hiển thị 10 dòng mỗi trang, mới nhất trước. Ô
 
 ## Phân tích bằng AI (tùy chọn)
 
-Nút **✨ Phân tích ngay** ở tab Tổng quan gửi số liệu tổng hợp cho một mô hình AI và hiện nhận xét về sức khỏe tài chính. Khóa API chỉ nằm ở máy chủ Apps Script, không nằm trong code hay trình duyệt.
+Nút **✨ Phân tích ngay** ở mục AI gửi số liệu tổng hợp cho một mô hình AI và hiện nhận xét về sức khỏe tài chính. Khóa API chỉ nằm ở máy chủ Apps Script, không nằm trong code hay trình duyệt.
 
 1. Lấy khóa API: **Gemini** tại Google AI Studio, hoặc **Anthropic** tại console của Anthropic.
 2. Trong Apps Script: **Cài đặt dự án** (biểu tượng bánh răng) → **Thuộc tính tập lệnh** → **Thêm thuộc tính tập lệnh**:
    - `AI_PROVIDER` = `gemini` (mặc định) hoặc `anthropic`
    - `GEMINI_API_KEY` hoặc `ANTHROPIC_API_KEY` = khóa của bạn
-   - `AI_MODEL` (tùy chọn) = tên model. Để trống thì dùng mặc định `gemini-3.5-flash-lite` hoặc `claude-haiku-5-5`. Nếu báo lỗi model, vào trang danh sách model của nhà cung cấp, lấy đúng tên model hiện hành rồi điền vào đây.
+   - `AI_MODEL` (tùy chọn) = tên mô hình. Để trống thì dùng mặc định `gemini-3.5-flash-lite` hoặc `claude-haiku-5-5`. Nếu báo lỗi mô hình, vào trang danh sách mô hình của nhà cung cấp, lấy đúng tên mô hình hiện hành rồi điền vào đây.
 3. Dán `appsscript.json` mới (đã có thêm quyền `script.external_request`), triển khai phiên bản mới và cấp quyền lại khi được hỏi.
 
 ### Hỏi đáp với AI
 
-Khung **Hỏi đáp với AI** ở tab Tổng quan, ngay dưới phần phân tích, cho bạn hỏi tự do (VD "tiền không kỳ hạn đủ chi tiêu mấy tháng?", "tháng này tôi chi vượt khoản nào?"). Dùng chung khóa API và model ở trên, không cần cấu hình thêm. Enter để gửi, Shift+Enter để xuống dòng. Mỗi câu hỏi gửi kèm số liệu tổng hợp mới nhất và tối đa 12 tin nhắn gần nhất của cuộc trò chuyện; cuộc trò chuyện chỉ nằm trên trang, tải lại là mất. Mỗi lần gửi tính một lượt gọi API (có thể tốn hạn mức/tiền).
+Khung **Hỏi đáp với AI** ở mục AI, ngay dưới phần phân tích, cho bạn hỏi tự do (VD "tiền không kỳ hạn đủ chi tiêu mấy tháng?", "tháng này tôi chi vượt khoản nào?"). Dùng chung khóa API và mô hình ở trên, không cần cấu hình thêm. Enter để gửi, Shift+Enter để xuống dòng. Mỗi câu hỏi gửi kèm số liệu tổng hợp mới nhất và tối đa 12 tin nhắn gần nhất của cuộc trò chuyện; cuộc trò chuyện chỉ nằm trên trang, tải lại là mất. Mỗi lần gửi tính một lượt gọi API (có thể tốn hạn mức/tiền).
 
-Quyền riêng tư: chỉ gửi số liệu tổng hợp (không có tên sổ, mã cổ phiếu, ghi chú); tên các khoản chi tiêu bạn tự đặt (VD Utility, Con cái) có được gửi kèm số liệu ngân sách và thực chi; bấm "Dữ liệu đã gửi cho AI" dưới kết quả để xem chính xác những gì đã gửi. Chat dùng cùng số liệu này. Với Gemini, gói miễn phí (chưa bật thanh toán) cho phép Google dùng dữ liệu gửi lên để cải thiện sản phẩm và người đánh giá có thể đọc; hãy đọc điều khoản hiện hành của nhà cung cấp trước khi gửi số liệu tài chính thật.
+Quyền riêng tư: chỉ gửi số liệu tổng hợp (không có tên sổ, mã cổ phiếu, ghi chú); tên các khoản chi tiêu bạn tự đặt (ví dụ: Điện, nước, Con cái) có được gửi kèm số liệu ngân sách và thực chi; bấm "Dữ liệu đã gửi cho AI" dưới kết quả để xem chính xác những gì đã gửi. Hỏi đáp sử dụng cùng số liệu này và gửi lịch sử hội thoại gần nhất; nội dung mô tả kịch bản và kết quả tổng hợp cũng được gửi khi mô phỏng. Tránh đưa thông tin nhận dạng cá nhân vào tên khoản chi hoặc câu hỏi. Với Gemini, gói miễn phí (chưa bật thanh toán) cho phép Google dùng dữ liệu gửi lên để cải thiện sản phẩm và người đánh giá có thể đọc; hãy đọc điều khoản hiện hành của nhà cung cấp trước khi gửi số liệu tài chính thật.
 

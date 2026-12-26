@@ -20,7 +20,7 @@ const data = {
   price:[{symbol:'DEMO',price:125000,updated:'2026-12-26'}],
   salary:Array.from({length:12},(_,i)=>({id:'LG-'+i,month:'2026-'+String(i+1).padStart(2,'0'),base:i<6?40000000:44000000,bonus:i===11?5000000:0,dependents:1})),
   period:[{id:'AD-001',from:'2026-07',key:'capSocial',value:'50600000'}],
-  expense:[{id:'CT-001',name:'Nhà ở',amount:12000000,status:'active',from:'2026-01'},{id:'CT-002',name:'Sinh hoạt gia đình',amount:8000000,status:'active',from:'2026-01'}],
+  expense:[{id:'CT-001',name:'Nhà ở',amount:12000000,status:'active',from:'2026-01'},{id:'CT-002',name:'Utility',amount:8000000,status:'active',from:'2026-01'},{id:'CT-003',name:'Others',amount:1000000,status:'active',from:'2026-01'}],
   spend:[{id:'TC-001',month:'2026-12',name:'Nhà ở',amount:11000000}]
 };
 ctx.readAll_ = entity => JSON.parse(JSON.stringify(data[entity] || []));
@@ -83,6 +83,9 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
         assert.equal(status.current,1);
         assert.ok(status.selectedVisible,`${width}px ${tab} nav clipped`);
         assert.ok(status.tables,`${tab} missing scroll labels`);
+        const visible=await page.locator('#t-'+tab).innerText();
+        const terminology={sav:['Lãi tích lũy ước tính'],inv:['Lãi/lỗ đã thực hiện','Lãi/lỗ chưa thực hiện'],spend:['Utility','Others','Chi thực tế'],sal:['Thu nhập'],ai:['tên khoản chi']};
+        for(const label of terminology[tab]||[]) assert.ok(visible.includes(label),`${width}px ${tab} missing ${label}`);
         if(screenshots&&[390,1440].includes(width)&&['dash','sav','spend','sal'].includes(tab))await page.screenshot({path:path.join(screenshots,tab+'-'+width+'.png'),fullPage:false});
       }
       await page.locator('nav button[data-t="dash"]').click();

@@ -1,6 +1,6 @@
-// Chi tiêu ước tính hàng tháng, đối chiếu với tổng số dư tiền không kỳ hạn
+// Chi tiêu ước tính hàng tháng, đối chiếu với tổng số dư tiền gửi không kỳ hạn
 var EXP_TARGET_MONTHS = 4;
-// ---------- Chi tiêu: ngân sách (ChiTieu) so với thực chi (ThucChi) ----------
+// ---------- Chi tiêu: ngân sách (ChiTieu) so với chi thực tế (ThucChi) ----------
 function shiftMonth(m, n){ var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)) - 1 + n; var d = new Date(Date.UTC(y, mo, 1)); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2); }
 function lowName(x){ return String(x || '').trim().toLowerCase(); }
 // Ngân sách hiệu lực của từng khoản trong một tháng: dòng có "từ tháng" muộn hơn thì thắng
@@ -14,7 +14,7 @@ function budgetMap(month){
 function spendRec(month, name){
   return (S.spends || []).filter(function(r){ return r.month === month && lowName(r.name) === lowName(name); })[0] || null;
 }
-// Danh sách khoản chi của một tháng: có ngân sách trước, rồi các khoản có thực chi nhưng không có ngân sách
+// Danh sách khoản chi của một tháng: có ngân sách trước, rồi các khoản có chi thực tế nhưng không có ngân sách
 function monthRows(month){
   var b = budgetMap(month), rows = [], seen = Object.create(null);
   b.order.forEach(function(k){ seen[k] = 1; var r = spendRec(month, b.map[k].name); rows.push({name: b.map[k].name, budget: b.map[k].amount, rec: r, actual: r ? Number(r.amount) || 0 : null}); });
@@ -22,7 +22,7 @@ function monthRows(month){
   return rows;
 }
 function spColor(p){ return p > 100 ? '#dc2626' : p >= 90 ? '#d97706' : '#16a34a'; }
-function spLabel(p){ return p > 100 ? 'Vượt' : p >= 90 ? 'Gần hết' : 'Trong mức'; }
+function spLabel(p){ return p > 100 ? 'Vượt ngân sách' : p >= 90 ? 'Gần hết ngân sách' : 'Trong ngân sách'; }
 function monthTotals(month){
   var rows = monthRows(month), b = 0, a = 0, any = false;
   rows.forEach(function(r){ b += r.budget; if (r.actual != null) { a += r.actual; any = true; } });
@@ -39,33 +39,33 @@ function expSummary(demandList){
     tone: months === null ? '' : months >= EXP_TARGET_MONTHS ? 'pos' : months >= 3 ? 'warn' : 'neg'};
 }
 function expBasisText(E){
-  return E.avgN ? 'theo thực chi trung bình ' + E.avgN + ' tháng gần nhất (' + vnd(E.avgActual) + ')' : 'theo ngân sách tháng này';
+  return E.avgN ? 'theo chi thực tế trung bình ' + E.avgN + ' tháng gần nhất (' + vnd(E.avgActual) + ')' : 'theo ngân sách tháng này';
 }
-// Phần trong tab Tiết kiệm: tiền không kỳ hạn đủ chi trả bao lâu
+// Phần trong tab Tiết kiệm: tiền gửi không kỳ hạn đủ chi trả bao lâu
 function drawExpenses(demandList){
   var E = expSummary(demandList);
-  var h = '<div class="row" style="margin-top:20px"><h2>Chi tiêu hàng tháng so với tiền không kỳ hạn</h2><button class="btn ghost" data-go="spend">Mở tab Chi tiêu</button></div>';
-  if (!(E.monthly > 0)) return h + '<div class="empty" style="margin-bottom:16px">Chưa có ngân sách chi tiêu. Vào tab Chi tiêu để đặt ngân sách (Utility, Con cái, Others...) và nhập thực chi, rồi quay lại đây xem tiền không kỳ hạn đủ chi trả bao lâu.</div>';
+  var h = '<div class="row" style="margin-top:20px"><h2>Chi tiêu hằng tháng so với tiền gửi không kỳ hạn</h2><button class="btn ghost" data-go="spend">Xem chi tiêu</button></div>';
+  if (!(E.monthly > 0)) return h + '<div class="empty" style="margin-bottom:16px">Chưa có ngân sách chi tiêu. Vào tab Chi tiêu để đặt ngân sách (Điện, nước, Con cái, Khác) và nhập chi thực tế, rồi quay lại đây xem tiền gửi không kỳ hạn đủ chi trả bao lâu.</div>';
   var diff = E.bal - E.monthly * EXP_TARGET_MONTHS;
   return h + '<div class="grid">' +
-    '<div class="card"><h3>Chi tiêu mỗi tháng</h3><div class="big">' + vnd(E.monthly) + '</div><div class="sub">' + expBasisText(E) + (E.avgN ? '<br>Ngân sách tháng này: ' + vnd(E.budget) : '') + '</div></div>' +
-    '<div class="card"><h3>Tiền không kỳ hạn đủ chi trả</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng</div><div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng</div></div>' +
-    '<div class="card"><h3>So với quỹ ' + EXP_TARGET_MONTHS + ' tháng chi tiêu</h3><div class="big ' + (diff >= 0 ? 'pos' : 'neg') + '">' + (diff >= 0 ? '+' : '-') + vnd(Math.abs(diff)) + '</div><div class="sub">' + (diff >= 0 ? 'Dư' : 'Còn thiếu') + ' so với mức cần có ' + vnd(E.monthly * EXP_TARGET_MONTHS) + '</div></div></div>' +
-    '<div class="sub" style="margin:6px 0 16px">Mốc an toàn của bạn là ' + EXP_TARGET_MONTHS + ' tháng chi tiêu: xanh từ ' + EXP_TARGET_MONTHS + ' tháng, vàng từ 3 tháng, đỏ dưới 3 tháng.</div>';
+    '<div class="card"><h3>Chi tiêu hằng tháng</h3><div class="big">' + vnd(E.monthly) + '</div><div class="sub">' + expBasisText(E) + (E.avgN ? '<br>Ngân sách tháng này: ' + vnd(E.budget) : '') + '</div></div>' +
+    '<div class="card"><h3>Số tháng chi trả từ tiền gửi không kỳ hạn</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng</div><div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng</div></div>' +
+    '<div class="card"><h3>So với quỹ ' + EXP_TARGET_MONTHS + ' tháng chi tiêu</h3><div class="big ' + (diff >= 0 ? 'pos' : 'neg') + '">' + (diff >= 0 ? '+' : '-') + vnd(Math.abs(diff)) + '</div><div class="sub">' + (diff >= 0 ? 'Dư' : 'Còn thiếu') + ' so với mức tham chiếu ' + vnd(E.monthly * EXP_TARGET_MONTHS) + '</div></div></div>' +
+    '<div class="sub" style="margin:6px 0 16px">Mốc tham chiếu của ứng dụng là ' + EXP_TARGET_MONTHS + ' tháng chi tiêu: xanh từ ' + EXP_TARGET_MONTHS + ' tháng, vàng từ 3 tháng, đỏ dưới 3 tháng.</div>';
 }
-// Ô trên Tổng quan: tiền không kỳ hạn đủ chi trả + tình hình chi tiêu tháng này
+// Ô trên Tổng quan: tiền gửi không kỳ hạn đủ chi trả + tình hình chi tiêu tháng này
 function runwayCard(){
   var dl = S.savings.filter(function(s){ return s.type === 'DEMAND' && s.status !== 'closed'; });
   var E = expSummary(dl), cur = S.today.slice(0, 7), T = monthTotals(cur), h = '';
   if (E.monthly > 0)
-    h += '<div class="card"><h3>Tiền không kỳ hạn đủ chi trả</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng chi tiêu</div>' +
-      '<div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng, ' + expBasisText(E) + '. Mốc an toàn của bạn là ' + EXP_TARGET_MONTHS + ' tháng.</div></div>';
+    h += '<div class="card"><h3>Số tháng chi trả từ tiền gửi không kỳ hạn</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng chi tiêu</div>' +
+      '<div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng, ' + expBasisText(E) + '. Mốc tham chiếu của ứng dụng là ' + EXP_TARGET_MONTHS + ' tháng.</div></div>';
   if (T.budget > 0){
     var over = T.rows.filter(function(r){ return r.budget > 0 && r.actual != null && r.actual > r.budget; });
     var p = T.budget > 0 ? T.actual / T.budget * 100 : 0;
     h += '<div class="card"><h3>Chi tiêu tháng ' + esc(cur) + '</h3><div class="big" style="font-size:22px">' + vnd(T.actual) + ' <span class="sub">/ ' + vnd(T.budget) + ' ngân sách</span></div>' +
       '<div class="pbar" role="img" aria-label="Đã dùng ' + p.toFixed(0) + '% ngân sách"><i style="width:' + Math.min(100, p) + '%;background:' + spColor(p) + '"></i></div>' +
-      '<div class="sub">' + (T.any ? spLabel(p) + ' · ' + p.toFixed(0) + '% ngân sách' : 'Chưa nhập thực chi tháng này') +
+      '<div class="sub">' + (T.any ? spLabel(p) + ' · ' + p.toFixed(0) + '% ngân sách' : 'Chưa nhập chi thực tế tháng này') +
       (over.length ? ' · <span class="neg">Vượt: ' + over.map(function(r){ return esc(r.name); }).join(', ') + '</span>' : '') + '</div></div>';
   }
   return h;
@@ -86,7 +86,7 @@ function rSpend(){
   var bl = (S.expenses || []).slice().sort(function(a, b){ return lowName(a.name).localeCompare(lowName(b.name)) || String(b.from || '').localeCompare(String(a.from || '')); });
   h += '<div class="row" style="margin-top:24px"><h2>Ngân sách các khoản chi</h2><button class="btn" data-act="add" data-ent="expense">+ Thêm ngân sách</button></div>' +
     '<div class="note">Mỗi dòng là ngân sách mỗi tháng của một khoản, áp dụng từ tháng bắt đầu đến hết tháng kết thúc (trống = không giới hạn). Muốn đổi ngân sách giữa năm: thêm dòng mới cùng tên với "Áp dụng từ tháng" mới (dòng có tháng bắt đầu muộn hơn được ưu tiên), các tháng cũ giữ nguyên.</div>';
-  if (!bl.length) h += '<div class="empty">Chưa có ngân sách nào. Thêm các khoản như Utility (điện, nước, internet), Con cái, Others.</div>';
+  if (!bl.length) h += '<div class="empty">Chưa có ngân sách nào. Thêm các khoản như Điện, nước, Internet, Con cái, Khác.</div>';
   else h += '<div class="scroll"><table><thead><tr><th>Khoản chi</th><th class="n">Ngân sách/tháng</th><th>Từ tháng</th><th>Đến hết tháng</th><th>Ghi chú</th><th></th></tr></thead><tbody>' +
     bl.map(function(x){
       var paused = x.status === 'paused';
@@ -114,9 +114,9 @@ function stackChart(boxId, legendId, cols){
   var W = 760, H = 260, L = 46, R = 10, T0 = 18, B = 26, pw = W - L - R, ph = H - T0 - B, n = cols.length, slot = pw / n, bw = Math.min(30, slot * 0.6);
   var order = spCats(), mx = 0, used = {}, hasBudget = false;
   cols.forEach(function(c){ var t = c.parts.reduce(function(a, p){ return a + p.value; }, 0); c.total = t; mx = Math.max(mx, t, c.budget || 0); if (c.budget) hasBudget = true; c.parts.forEach(function(p){ used[lowName(p.name)] = p.name; }); });
-  if (!(mx > 0)){ box.innerHTML = '<div class="empty">Chưa có số thực chi để vẽ biểu đồ.</div>'; if (lg) lg.innerHTML = ''; return; }
+  if (!(mx > 0)){ box.innerHTML = '<div class="empty">Chưa có dữ liệu chi thực tế để vẽ biểu đồ.</div>'; if (lg) lg.innerHTML = ''; return; }
   var top = niceMax(mx * 1.12), Y = function(v){ return T0 + ph - v / top * ph; };
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;overflow:visible" role="img" aria-label="Biểu đồ thực chi">';
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;overflow:visible" role="img" aria-label="Biểu đồ chi thực tế">';
   for (var t = 0; t <= 4; t++){ var v = top * t / 4, y = Y(v); svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#e5e7eb"/><text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="#6b7280">' + trFmt(v) + '</text>'; }
   cols.forEach(function(c, i){
     var cx = L + slot * (i + 0.5), x = cx - bw / 2, acc = 0;
@@ -144,7 +144,7 @@ function drawSpendYears(){
   var box = $('spBody'), cur = S.today.slice(0, 7), ys = {};
   (S.spends || []).forEach(function(r){ ys[String(r.month).slice(0, 4)] = 1; });
   var years = Object.keys(ys).sort();
-  if (!years.length){ box.innerHTML = '<div class="empty">Chưa có số thực chi nào để so sánh giữa các năm.</div>'; return; }
+  if (!years.length){ box.innerHTML = '<div class="empty">Chưa có dữ liệu chi thực tế nào để so sánh giữa các năm.</div>'; return; }
   var rows = years.map(function(y){
     var parts = {}, mcount = 0, bud = 0, tot = 0;
     for (var m = 1; m <= 12; m++){
@@ -155,8 +155,8 @@ function drawSpendYears(){
     }
     return {year: y, parts: Object.keys(parts).map(function(k){ return parts[k]; }), months: mcount, budget: bud, total: tot, avg: mcount ? tot / mcount : 0};
   });
-  var h = '<div class="card"><h3>Tổng thực chi theo năm và theo khoản chi</h3><div id="spLegend"></div><div id="spChart"></div></div>';
-  h += '<div class="scroll" style="margin-top:14px"><table><thead><tr><th>Năm</th><th class="n">Tổng thực chi</th><th class="n">Số tháng đã nhập</th><th class="n">Trung bình/tháng</th><th class="n">So với năm trước</th><th class="n">Ngân sách (các tháng đã nhập)</th></tr></thead><tbody>' +
+  var h = '<div class="card"><h3>Tổng chi thực tế theo năm và theo khoản chi</h3><div id="spLegend"></div><div id="spChart"></div></div>';
+  h += '<div class="scroll" style="margin-top:14px"><table><thead><tr><th>Năm</th><th class="n">Tổng chi thực tế</th><th class="n">Số tháng đã nhập</th><th class="n">Trung bình/tháng</th><th class="n">So với năm trước</th><th class="n">Ngân sách (các tháng đã nhập)</th></tr></thead><tbody>' +
     rows.map(function(r, i){
       var pv = i > 0 ? rows[i - 1] : null, ch = pv && pv.avg > 0 ? (r.avg - pv.avg) / pv.avg * 100 : null;
       return '<tr><td><b>' + esc(r.year) + '</b></td><td class="n">' + vnd(r.total) + '</td><td class="n">' + r.months + '/12</td><td class="n">' + vnd(r.avg) + '</td><td class="n ' + (ch == null ? 'sub' : ch > 0 ? 'neg' : 'pos') + '">' + (ch == null ? '—' : (ch > 0 ? '▲ +' : '▼ ') + ch.toFixed(1).replace('.', ',') + '%') + '</td><td class="n">' + (r.budget > 0 ? vnd(r.budget) : '—') + '</td></tr>';
@@ -178,7 +178,7 @@ function spendRowDyn(r, i){
 function spendTotalsHtml(T){
   var p = T.budget > 0 ? T.actual / T.budget * 100 : 0, left = T.budget - T.actual;
   return '<div class="card"><h3>Ngân sách tháng</h3><div class="big">' + vnd(T.budget) + '</div></div>' +
-    '<div class="card"><h3>Thực chi</h3><div class="big">' + vnd(T.actual) + '</div><div class="sub">' + (T.budget > 0 && T.any ? p.toFixed(0) + '% ngân sách' : 'Chưa nhập') + '</div></div>' +
+    '<div class="card"><h3>Chi thực tế</h3><div class="big">' + vnd(T.actual) + '</div><div class="sub">' + (T.budget > 0 && T.any ? p.toFixed(0) + '% ngân sách' : 'Chưa nhập') + '</div></div>' +
     '<div class="card"><h3>' + (left >= 0 ? 'Còn lại' : 'Vượt ngân sách') + '</h3><div class="big ' + (T.any ? (left >= 0 ? 'pos' : 'neg') : '') + '">' + (T.any ? vnd(Math.abs(left)) : '—') + '</div></div>';
 }
 function drawSpendMonth(){
@@ -190,13 +190,13 @@ function drawSpendMonth(){
   h += '<div class="grid" id="spTot">' + spendTotalsHtml(T) + '</div>';
   if (!T.rows.length) h += '<div class="empty">Tháng ' + esc(spMonth) + ' chưa có khoản chi nào có ngân sách. Thêm ngân sách ở dưới.</div>';
   else {
-    h += '<div class="scroll"><table><thead><tr><th>Khoản chi</th><th class="n">Ngân sách</th><th class="n">Thực chi (₫)</th><th class="n">Chênh lệch</th><th style="min-width:130px">Tiến độ</th></tr></thead><tbody>' +
+    h += '<div class="scroll"><table><thead><tr><th>Khoản chi</th><th class="n">Ngân sách</th><th class="n">Chi thực tế (₫)</th><th class="n">Chênh lệch</th><th style="min-width:130px">Tiến độ</th></tr></thead><tbody>' +
       T.rows.map(function(r, i){
         var d = spendRowDyn(r, i);
         return '<tr><td><b>' + esc(r.name) + '</b>' + (r.noBudget ? ' <span class="badge x">chưa có ngân sách</span>' : '') + '</td><td class="n">' + (r.noBudget ? '—' : vnd(r.budget)) + '</td>' +
-          '<td class="n"><input class="spamt" type="number" min="0" step="any" inputmode="numeric" data-i="' + i + '" data-sp-key="' + esc(spendKey(month, r.name)) + '"' + (spPending[spendKey(month, r.name)] ? ' disabled' : '') + ' value="' + (r.actual == null ? '' : r.actual) + '" placeholder="nhập số tiền" aria-label="Thực chi ' + esc(r.name) + '"></td>' +
+          '<td class="n"><input class="spamt" type="number" min="0" step="any" inputmode="numeric" data-i="' + i + '" data-sp-key="' + esc(spendKey(month, r.name)) + '"' + (spPending[spendKey(month, r.name)] ? ' disabled' : '') + ' value="' + (r.actual == null ? '' : r.actual) + '" placeholder="nhập số tiền" aria-label="Chi thực tế ' + esc(r.name) + '"></td>' +
           '<td class="n ' + d.diffCls + '" id="sd' + i + '">' + d.diff + '</td><td id="sb' + i + '">' + d.bar + '</td></tr>';
-      }).join('') + '</tbody></table></div><div class="sub" style="margin-top:6px">Nhập số tiền thực chi rồi bấm Enter hoặc chuyển sang ô khác để lưu. Xóa trắng ô để bỏ số đã nhập.</div>';
+      }).join('') + '</tbody></table></div><div class="sub" style="margin-top:6px">Nhập số tiền chi thực tế rồi bấm Enter hoặc chuyển sang ô khác để lưu. Xóa nội dung trong ô để bỏ số tiền đã nhập.</div>';
   }
   box.innerHTML = h;
   $('spM').onchange = function(){ if (/^\d{4}-\d{2}$/.test(this.value)) { spMonth = this.value; spYear = spMonth.slice(0, 4); drawSpendMonth(); } };
@@ -224,12 +224,12 @@ function saveSpend(month, name, inp){
   var request = v === null
     ? call('remove', {entity: 'spend', key: old.id}).then(function(){
         S.spends = S.spends.filter(function(r){ return r.id !== old.id; });
-        ok('Đã bỏ số thực chi');
+        ok('Đã xóa số tiền chi thực tế');
       })
     : call('save', {entity: 'spend', record: {id: old ? old.id : '', month: month, name: name, amount: v, note: old ? old.note : ''}}).then(function(rec){
         var k = S.spends.findIndex(function(r){ return r.id === rec.id || spendKey(r.month, r.name) === key; });
         if (k >= 0) S.spends[k] = rec; else S.spends.push(rec);
-        ok('Đã lưu thực chi ' + name);
+        ok('Đã lưu chi thực tế: ' + name);
       });
   return request.catch(function(e){ bad(e.message); }).finally(function(){
     delete spPending[key];
@@ -269,28 +269,28 @@ function drawSpendYear(){
   data.forEach(function(T){ T.rows.forEach(function(r){ var k = lowName(r.name); if (!seen[k]){ seen[k] = 1; names.push(r.name); } }); });
   var ytdB = 0, ytdA = 0;
   var h = '<div class="pl"><div style="flex:0 0 160px"><label>Năm</label><select id="spY">' + ys.map(function(y){ return '<option' + (y === spYear ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select></div></div>';
-  if (!names.length){ box.innerHTML = h + '<div class="empty">Năm ' + esc(spYear) + ' chưa có ngân sách hoặc thực chi nào.</div>'; $('spY').onchange = function(){ spYear = this.value; spMonth = spYear + '-' + (spYear === S.today.slice(0, 4) ? S.today.slice(5, 7) : '01'); drawSpendYear(); }; return; }
+  if (!names.length){ box.innerHTML = h + '<div class="empty">Năm ' + esc(spYear) + ' chưa có ngân sách hoặc chi thực tế nào.</div>'; $('spY').onchange = function(){ spYear = this.value; spMonth = spYear + '-' + (spYear === S.today.slice(0, 4) ? S.today.slice(5, 7) : '01'); drawSpendYear(); }; return; }
   // bảng khoản chi x tháng; tổng lũy kế chỉ tính các tháng đã tới
-  h += '<div class="scroll"><table class="ytbl"><thead><tr><th>Khoản chi</th>' + months.map(function(m){ return '<th class="n">' + m.slice(5) + '</th>'; }).join('') + '<th class="n">Lũy kế thực</th><th class="n">Lũy kế ngân sách</th></tr></thead><tbody>';
+  h += '<div class="scroll"><table class="ytbl"><thead><tr><th>Khoản chi</th>' + months.map(function(m){ return '<th class="n">' + m.slice(5) + '</th>'; }).join('') + '<th class="n">Chi thực tế lũy kế</th><th class="n">Lũy kế ngân sách</th></tr></thead><tbody>';
   names.forEach(function(nm){
     var sa = 0, sb = 0;
     h += '<tr><td><b>' + esc(nm) + '</b></td>' + months.map(function(m, mi){
       var r = data[mi].rows.filter(function(x){ return lowName(x.name) === lowName(nm); })[0];
       if (!r) return '<td class="n sub">·</td>';
-      if (m <= cur && data[mi].any){ sb += r.budget; }   // chỉ so ngân sách của các tháng đã nhập thực chi
+      if (m <= cur && data[mi].any){ sb += r.budget; }   // chỉ so ngân sách của các tháng đã nhập chi thực tế
       if (r.actual == null) return '<td class="n sub" title="Ngân sách ' + vnd(r.budget) + '">' + (m <= cur ? '—' : '·') + '</td>';
       sa += r.actual;
       var over = r.budget > 0 && r.actual > r.budget;
-      return '<td class="n ' + (over ? 'neg' : '') + '" title="Ngân sách ' + vnd(r.budget) + ', thực chi ' + vnd(r.actual) + '">' + (over ? '▲ ' : '') + trFmt(r.actual) + '</td>';
+      return '<td class="n ' + (over ? 'neg' : '') + '" title="Ngân sách ' + vnd(r.budget) + ', chi thực tế ' + vnd(r.actual) + '">' + (over ? '▲ ' : '') + trFmt(r.actual) + '</td>';
     }).join('') + '<td class="n"><b>' + vnd(sa) + '</b></td><td class="n">' + (sb > 0 ? vnd(sb) : '—') + '</td></tr>';
     ytdA += sa; ytdB += sb;
   });
   h += '<tr><td><b>Tổng</b></td>' + months.map(function(m, mi){ var T = data[mi]; return '<td class="n">' + (T.any ? trFmt(T.actual) : (m <= cur && T.budget > 0 ? '—' : '·')) + '</td>'; }).join('') +
     '<td class="n"><b>' + vnd(ytdA) + '</b></td><td class="n"><b>' + (ytdB > 0 ? vnd(ytdB) : '—') + '</b></td></tr></tbody></table></div>' +
-    '<div class="sub" style="margin:6px 0 14px">▲ đỏ = vượt ngân sách tháng đó; di chuột để xem ngân sách và thực chi. Ngân sách lũy kế chỉ tính các tháng đã nhập thực chi (không tính tháng chưa tới hay chưa nhập).</div>';
+    '<div class="sub" style="margin:6px 0 14px">▲ đỏ = vượt ngân sách tháng đó; di chuột để xem ngân sách và chi thực tế. Ngân sách lũy kế chỉ tính các tháng đã nhập chi thực tế (không tính tháng chưa tới hay chưa nhập).</div>';
   var dl = ytdB - ytdA;
-  h += '<div class="grid"><div class="card"><h3>Thực chi lũy kế ' + esc(spYear) + '</h3><div class="big">' + vnd(ytdA) + '</div></div><div class="card"><h3>' + (ytdB <= 0 ? 'So với ngân sách' : dl >= 0 ? 'Còn dưới ngân sách' : 'Đã vượt ngân sách') + '</h3><div class="big ' + (ytdB <= 0 ? '' : dl >= 0 ? 'pos' : 'neg') + '">' + (ytdB <= 0 ? '—' : vnd(Math.abs(dl))) + '</div><div class="sub">' + (ytdB <= 0 ? 'Chưa có ngân sách cho các tháng đã nhập' : 'So với ngân sách lũy kế ' + vnd(ytdB)) + '</div></div></div>';
-  h += '<div class="card" style="margin-top:14px"><h3>Thực chi theo tháng và theo khoản chi, năm ' + esc(spYear) + '</h3><div id="spLegend"></div><div id="spChart"></div></div>';
+  h += '<div class="grid"><div class="card"><h3>Chi thực tế lũy kế ' + esc(spYear) + '</h3><div class="big">' + vnd(ytdA) + '</div></div><div class="card"><h3>' + (ytdB <= 0 ? 'So với ngân sách' : dl >= 0 ? 'Còn trong ngân sách' : 'Đã vượt ngân sách') + '</h3><div class="big ' + (ytdB <= 0 ? '' : dl >= 0 ? 'pos' : 'neg') + '">' + (ytdB <= 0 ? '—' : vnd(Math.abs(dl))) + '</div><div class="sub">' + (ytdB <= 0 ? 'Chưa có ngân sách cho các tháng đã nhập' : 'So với ngân sách lũy kế ' + vnd(ytdB)) + '</div></div></div>';
+  h += '<div class="card" style="margin-top:14px"><h3>Chi thực tế theo tháng và theo khoản chi, năm ' + esc(spYear) + '</h3><div id="spLegend"></div><div id="spChart"></div></div>';
   box.innerHTML = h;
   $('spY').onchange = function(){ spYear = this.value; spMonth = spYear + '-' + (spYear === S.today.slice(0, 4) ? S.today.slice(5, 7) : '01'); drawSpendYear(); };
   stackChart('spChart', 'spLegend', months.map(function(m, mi){

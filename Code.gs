@@ -505,8 +505,8 @@ function validate_(ent, r) {
   if (!r || typeof r !== 'object') throw new Error('Thiếu dữ liệu');
   const num = finiteNumber_;
   if (ent === 'expense') {
-    if (!String(r.name || '').trim()) throw new Error('Nhập tên khoản chi');
-    if (!num(r.amount) || Number(r.amount) <= 0) throw new Error('Số tiền chi mỗi tháng phải lớn hơn 0');
+    if (!String(r.name || '').trim()) throw new Error('Nhập tên khoản chi.');
+    if (!num(r.amount) || Number(r.amount) <= 0) throw new Error('Ngân sách hằng tháng phải lớn hơn 0.');
     if (r.status !== 'active' && r.status !== 'paused') throw new Error('Trạng thái không hợp lệ');
     if (String(r.from || '').trim() && !validMonth_(r.from)) throw new Error('"Áp dụng từ tháng" phải có dạng yyyy-MM');
     if (String(r.to || '').trim() && !validMonth_(r.to)) throw new Error('"Đến hết tháng" phải có dạng yyyy-MM');
@@ -516,12 +516,12 @@ function validate_(ent, r) {
   if (ent === 'spend') {
     if (!validMonth_(r.month)) throw new Error('Tháng phải có dạng yyyy-MM');
     if (!String(r.name || '').trim()) throw new Error('Thiếu tên khoản chi');
-    if (!num(r.amount) || Number(r.amount) < 0) throw new Error('Số tiền thực chi phải là số từ 0 trở lên');
+    if (!num(r.amount) || Number(r.amount) < 0) throw new Error('Số tiền chi thực tế phải là số không âm.');
     return;
   }
   if (ent === 'savings') {
-    if (!String(r.name || '').trim()) throw new Error('Nhập tên sổ/ngân hàng');
-    if (['DEMAND', 'TERM_END', 'TERM_MONTHLY'].indexOf(r.type) < 0) throw new Error('Loại tiết kiệm không hợp lệ');
+    if (!String(r.name || '').trim()) throw new Error('Nhập tên ngân hàng, tài khoản hoặc sổ tiết kiệm.');
+    if (['DEMAND', 'TERM_END', 'TERM_MONTHLY'].indexOf(r.type) < 0) throw new Error('Loại tiền gửi không hợp lệ.');
     if (['active', 'closed'].indexOf(r.status) < 0) throw new Error('Trạng thái tiết kiệm không hợp lệ');
     const demand = r.type === 'DEMAND';   // không kỳ hạn: "gốc" là số dư (được bằng 0), lãi suất tùy chọn
     if (!num(r.principal) || (demand ? Number(r.principal) < 0 : Number(r.principal) <= 0)) throw new Error(demand ? 'Số dư không hợp lệ' : 'Số tiền gốc không hợp lệ');
@@ -530,7 +530,7 @@ function validate_(ent, r) {
     if (r.type !== 'DEMAND' && (!num(r.termMonths) || !Number.isInteger(Number(r.termMonths)) || Number(r.termMonths) < 1 || Number(r.termMonths) > 1200)) throw new Error('Kỳ hạn (tháng) không hợp lệ');
     if (r.type === 'TERM_MONTHLY' && String(r.schedule || '').trim()) parseSchedule_(r.schedule, r.startDate); // báo lỗi nếu dòng nào sai
   } else if (ent === 'tx') {
-    if (!r.symbol) throw new Error('Nhập mã');
+    if (!r.symbol) throw new Error('Nhập mã tài sản.');
     if (!validDate_(r.date)) throw new Error('Ngày không hợp lệ');
     if (!num(r.qty) || Number(r.qty) <= 0) throw new Error('Số lượng không hợp lệ');
     if (!num(r.price) || Number(r.price) < 0) throw new Error('Giá không hợp lệ');
@@ -538,12 +538,12 @@ function validate_(ent, r) {
     if (['STOCK', 'FUND', 'ETF', 'OTHER'].indexOf(r.assetType) < 0) throw new Error('Loại tài sản không hợp lệ');
     if (!blank_(r.fee) && (!num(r.fee) || Number(r.fee) < 0)) throw new Error('Phí giao dịch không hợp lệ');
     if (String(r.currency || '').trim() && String(r.currency).toUpperCase() !== 'VND') {
-      if (!/^[A-Za-z]{3}$/.test(String(r.currency).trim())) throw new Error('Tiền tệ gồm 3 chữ cái (VD: USD)');
-      if (!num(r.fxRate) || Number(r.fxRate) <= 0) throw new Error('Nhập tỷ giá sang VND (VD: 1 USD = 26000 ₫)');
+      if (!/^[A-Za-z]{3}$/.test(String(r.currency).trim())) throw new Error('Mã đồng tiền phải gồm 3 chữ cái (ví dụ: USD).');
+      if (!num(r.fxRate) || Number(r.fxRate) <= 0) throw new Error('Nhập tỷ giá sang VND (ví dụ: 1 USD = 26.000 ₫).');
     }
   } else if (ent === 'salary') {
     if (!validMonth_(r.month)) throw new Error('Tháng không hợp lệ (yyyy-MM)');
-    if (!num(r.base) || Number(r.base) < 0) throw new Error('Lương không hợp lệ');
+    if (!num(r.base) || Number(r.base) < 0) throw new Error('Lương theo hợp đồng và phụ cấp đóng bảo hiểm không hợp lệ.');
     ['allowance', 'bonus', 'exempt', 'otherDeduction', 'insBase', 'dependents'].forEach(function (key) {
       if (!blank_(r[key]) && (!num(r[key]) || Number(r[key]) < 0 || (key === 'dependents' && !Number.isInteger(Number(r[key]))))) {
         throw new Error('Giá trị không hợp lệ: ' + key);
@@ -566,7 +566,7 @@ function validate_(ent, r) {
     if (!hasAuto && (!num(r.price) || Number(r.price) < 0)) throw new Error('Giá không hợp lệ');
     if (hasAuto && hasPrice && (!num(r.price) || Number(r.price) < 0)) throw new Error('Giá không hợp lệ');
     if (hasAuto && !/^[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+$|^[A-Za-z0-9_.\-]+$/.test(String(r.auto).trim())) throw new Error('Mã Google Finance không hợp lệ (VD: NASDAQ:NXPI)');
-    if (String(r.fx || '').trim() && !/^[A-Za-z]{3}$/.test(String(r.fx).trim())) throw new Error('Tiền tệ gốc gồm 3 chữ cái (VD: USD)');
+    if (String(r.fx || '').trim() && !/^[A-Za-z]{3}$/.test(String(r.fx).trim())) throw new Error('Mã đồng tiền gốc phải gồm 3 chữ cái (ví dụ: USD).');
   }
 }
 
@@ -1407,7 +1407,7 @@ function aiCall_(cfg, system, user, opts) {
 
 function aiAnalyze_() {
   const cfg = aiConfig_();
-  if (!cfg.key) throw new Error('Chưa cấu hình khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
+  if (!cfg.key) throw new Error('Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
   // Chống bấm liên tục: mỗi lần gọi tốn tiền / hạn mức
   const cache = CacheService.getUserCache();
   if (cache.get('AI_BUSY')) throw new Error('Vừa gọi AI xong, hãy đợi khoảng 20 giây rồi thử lại');
@@ -1436,7 +1436,7 @@ const AI_CHAT_SYSTEM = [
 /** p.messages: [{role:'user'|'assistant', text}] - lịch sử hội thoại do trình duyệt giữ, tối đa 12 lượt gần nhất */
 function aiChat_(p) {
   const cfg = aiConfig_();
-  if (!cfg.key) throw new Error('Chưa cấu hình khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
+  if (!cfg.key) throw new Error('Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
   let msgs = (p && p.messages ? p.messages : []).slice(-12).map(function (m) {
     return { role: m && m.role === 'assistant' ? 'assistant' : 'user', text: String(m && m.text || '').trim().slice(0, 2000) };
   }).filter(function (m) { return m.text; });
@@ -1697,7 +1697,7 @@ function simulate_(b, sc) {
 
 function aiSimulate_(p) {
   const cfg = aiConfig_();
-  if (!cfg.key) throw new Error('Chưa cấu hình khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
+  if (!cfg.key) throw new Error('Chưa thiết lập khóa API. Xem mục "Phân tích bằng AI" trong README (Cài đặt dự án → Thuộc tính tập lệnh).');
   const text = String(p && p.text || '').trim();
   if (!text) throw new Error('Hãy mô tả tình huống bạn muốn mô phỏng');
   if (text.length > 600) throw new Error('Mô tả quá dài (tối đa 600 ký tự)');

@@ -16,11 +16,11 @@ function drawIncoming(){
   var box = $('incBox'); if (!box) return;
   var inc = S.dashboard.incoming, max = inc.horizon;
   var h = '<div class="row" style="margin:0 0 8px"><h3 id="incTitle" style="margin:0"></h3><div class="seg">' +
-    '<button type="button" data-im="days" class="' + (INC.mode === 'days' ? 'on' : '') + '">Trong vòng … ngày</button>' +
-    '<button type="button" data-im="date" class="' + (INC.mode === 'date' ? 'on' : '') + '">Đến ngày cụ thể</button></div></div>';
+    '<button type="button" data-im="days" class="' + (INC.mode === 'days' ? 'on' : '') + '">Theo số ngày</button>' +
+    '<button type="button" data-im="date" class="' + (INC.mode === 'date' ? 'on' : '') + '">Đến ngày</button></div></div>';
   h += '<div class="pl" style="margin:0 0 6px">';
   if (INC.mode === 'date')
-    h += '<div style="flex:0 1 220px"><label>Nhận từ hôm nay đến hết ngày</label><input type="date" id="incDate" min="' + esc(S.today) + '" max="' + esc(isoPlus(max)) + '" value="' + esc(INC.date) + '"></div>';
+    h += '<div style="flex:0 1 220px"><label>Từ hôm nay đến hết ngày</label><input type="date" id="incDate" min="' + esc(S.today) + '" max="' + esc(isoPlus(max)) + '" value="' + esc(INC.date) + '"></div>';
   else
     h += '<div style="flex:0 1 160px"><label>Số ngày tới (1-' + max + ')</label><input type="number" id="incDays" min="1" max="' + max + '" step="1" value="' + esc(INC.days) + '"></div>' +
       '<div style="flex:1 1 auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">' + [30, 60, 90, 180, 365].map(function(d){
@@ -47,7 +47,7 @@ function drawIncomingBody(){
   var box = $('incBody'); if (!box) return;
   var inc = S.dashboard.incoming, n = incLimit(), until = isoPlus(n);
   var ev = inc.events.filter(function(e){ return e.days <= n; });
-  var title = INC.mode === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(INC.date) ? 'Tiền sắp nhận đến hết ngày ' + INC.date : 'Tiền sắp nhận trong ' + n + ' ngày tới';
+  var title = INC.mode === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(INC.date) ? 'Tiền dự kiến nhận đến hết ngày ' + INC.date : 'Tiền dự kiến nhận trong ' + n + ' ngày tới';
   $('incTitle').textContent = title;
   if (!ev.length){ box.innerHTML = '<div class="sub">Không có khoản nào sắp nhận trong khoảng này (cần có sổ có kỳ hạn hoặc dữ liệu lương).</div>'; return; }
   var T = {salary: 0, interest: 0, principal: 0};
@@ -55,9 +55,9 @@ function drawIncomingBody(){
   var all = T.salary + T.interest + T.principal;
   var h = '<div class="big">' + vnd(all) + '</div><div class="sub">Từ hôm nay đến ' + esc(until) + ' (' + n + ' ngày) · ' + ev.length + ' khoản</div>' +
     '<div class="sc-stats" style="margin:12px 0">' +
-    '<div><div class="sub">Lương net</div><div class="v">' + vnd(T.salary) + '</div></div>' +
-    '<div><div class="sub">Lãi tiết kiệm (sau thuế ' + num(inc.taxRate) + '%)</div><div class="v">' + vnd(T.interest) + '</div></div>' +
-    '<div><div class="sub">Gốc hoàn lại khi đáo hạn</div><div class="v">' + vnd(T.principal) + '</div></div></div>';
+    '<div><div class="sub">Thu nhập thực nhận</div><div class="v">' + vnd(T.salary) + '</div></div>' +
+    '<div><div class="sub">Lãi tiết kiệm (sau khấu trừ ' + num(inc.taxRate) + '%)</div><div class="v">' + vnd(T.interest) + '</div></div>' +
+    '<div><div class="sub">Gốc hoàn trả khi đáo hạn</div><div class="v">' + vnd(T.principal) + '</div></div></div>';
   // Gom các khoản trùng ngày thành một hàng; bấm vào hàng để xem chi tiết từng khoản
   var groups = [], byDate = {};
   ev.forEach(function(e){
@@ -67,7 +67,7 @@ function drawIncomingBody(){
     g.amt += e.kind === 'salary' ? e.net : e.principal + e.interest;
   });
   function itemLabel(e){
-    if (e.kind === 'salary') return 'Lương tháng ' + esc(e.month) + ' (net)' + (e.estimated ? ' <span class="badge o" title="Chưa nhập lương tháng này, ước tính theo lương tháng gần nhất không gồm thưởng">ước tính</span>' : '');
+    if (e.kind === 'salary') return 'Thu nhập tháng ' + esc(e.month) + ' (thực nhận)' + (e.estimated ? ' <span class="badge o" title="Chưa có dữ liệu lương tháng này; ước tính theo tháng gần nhất, không gồm thưởng">ước tính</span>' : '');
     if (e.kind === 'maturity') return esc(e.name) + ' <span class="sub">đáo hạn: gốc ' + vnd(e.principal) + ' + lãi ' + vnd(e.interest) + '</span>';
     return esc(e.name) + ' <span class="sub">lãi</span>';
   }
@@ -79,13 +79,13 @@ function drawIncomingBody(){
       return '<div class="kv"><span>' + head + itemLabel(g.items[0]) + '</span><span>' + vnd(g.amt) + '</span></div>';
     var sal = g.items.filter(function(e){ return e.kind === 'salary'; }), itr = g.items.filter(function(e){ return e.kind === 'interest'; }), mat = g.items.filter(function(e){ return e.kind === 'maturity'; });
     var parts = [];
-    if (sal.length) parts.push('Lương tháng ' + esc(sal[0].month) + ' (net)' + (sal[0].estimated ? ' <span class="badge o">ước tính</span>' : ''));
+    if (sal.length) parts.push('Thu nhập tháng ' + esc(sal[0].month) + ' (thực nhận)' + (sal[0].estimated ? ' <span class="badge o">ước tính</span>' : ''));
     if (itr.length) parts.push('Lãi ' + itr.length + ' sổ');
     if (mat.length) parts.push('Đáo hạn ' + mat.length + ' sổ (gốc + lãi)');
     return '<details class="incd"><summary class="kv"><span><span class="car">▸</span> ' + head + parts.join(' + ') + ' <span class="sub">(' + g.items.length + ' khoản)</span></span><span>' + vnd(g.amt) + '</span></summary>' +
       '<div class="incs">' + g.items.map(function(e){ return '<div class="kv"><span>' + itemLabel(e) + '</span><span>' + vnd(itemAmt(e)) + '</span></div>'; }).join('') + '</div></details>';
   }).join('');
-  box.innerHTML = h + '<div class="sub" style="margin-top:8px">Lãi tiết kiệm đã trừ thuế khấu trừ, gốc không bị trừ. Lương nhận vào ngày cuối tháng (rơi vào thứ 7 / chủ nhật thì lùi về thứ 6, chưa xét ngày lễ). Xem được tối đa ' + inc.horizon + ' ngày.</div>';
+  box.innerHTML = h + '<div class="sub" style="margin-top:8px">Lãi tiết kiệm đã trừ khoản khấu trừ theo cấu hình; tiền gốc không bị khấu trừ. Lương nhận vào ngày cuối tháng (nếu rơi vào thứ Bảy hoặc Chủ nhật thì lùi về thứ Sáu, chưa tính ngày lễ). Xem được tối đa ' + inc.horizon + ' ngày.</div>';
 }
 function card(t, big, sub){ return '<div class="card"><h3>' + t + '</h3><div class="big">' + big + '</div><div class="sub">' + sub + '</div></div>'; }
 function acts(ent, key){ return '<button class="lnk" data-act="edit" data-ent="' + ent + '" data-key="' + esc(key) + '">Sửa</button><button class="lnk del" data-act="del" data-ent="' + ent + '" data-key="' + esc(key) + '">Xóa</button>'; }
