@@ -288,8 +288,12 @@
     input.spamt{width:132px}
     .pl label{font-size:12px}
     table th,table td{padding:10px}
+    /* Keep the sticky identifier column readable on narrow screens, including iOS WebKit.
+       The table may exceed the viewport; only its own scroll container scrolls. */
+    .scroll table{width:auto;min-width:100%;table-layout:auto}
     .scroll table thead th:first-child:not([colspan]),.scroll table tbody td:first-child:not([colspan]){
-      position:sticky;left:0;z-index:1;max-width:145px;white-space:normal;overflow-wrap:anywhere;
+      position:sticky;left:0;z-index:1;min-width:104px;max-width:145px;
+      white-space:normal;overflow-wrap:break-word;word-break:normal;
       box-shadow:1px 0 0 var(--line);background:#fff
     }
     .scroll table thead th:first-child{background:#edf2f8}
