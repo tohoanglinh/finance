@@ -488,48 +488,71 @@ function refreshPricesRun_(onlySymbol) {
   })();
 }
 
+// Validate actual calendar dates and finite numeric input, not just their shape.
+function validMonth_(v) {
+  return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(String(v || ''));
+}
+function validDate_(v) {
+  const s = String(v || '');
+  if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s)) return false;
+  return fmtDate_(parseDate_(s)) === s;
+}
+function blank_(v) { return v === undefined || v === null || (typeof v === 'string' && v.trim() === ''); }
+function finiteNumber_(v) {
+  return (typeof v === 'number' || typeof v === 'string') && !blank_(v) && Number.isFinite(Number(v));
+}
 function validate_(ent, r) {
-  const num = function (v) { return v !== '' && v !== null && v !== undefined && !isNaN(Number(v)); };
+  if (!r || typeof r !== 'object') throw new Error('Thiếu dữ liệu');
+  const num = finiteNumber_;
   if (ent === 'expense') {
     if (!String(r.name || '').trim()) throw new Error('Nhập tên khoản chi');
     if (!num(r.amount) || Number(r.amount) <= 0) throw new Error('Số tiền chi mỗi tháng phải lớn hơn 0');
     if (r.status !== 'active' && r.status !== 'paused') throw new Error('Trạng thái không hợp lệ');
-    const mre = /^\d{4}-\d{2}$/;
-    if (String(r.from || '').trim() && !mre.test(String(r.from))) throw new Error('"Áp dụng từ tháng" phải có dạng yyyy-MM');
-    if (String(r.to || '').trim() && !mre.test(String(r.to))) throw new Error('"Đến hết tháng" phải có dạng yyyy-MM');
+    if (String(r.from || '').trim() && !validMonth_(r.from)) throw new Error('"Áp dụng từ tháng" phải có dạng yyyy-MM');
+    if (String(r.to || '').trim() && !validMonth_(r.to)) throw new Error('"Đến hết tháng" phải có dạng yyyy-MM');
     if (String(r.from || '').trim() && String(r.to || '').trim() && String(r.to) < String(r.from)) throw new Error('"Đến hết tháng" phải sau hoặc bằng "Áp dụng từ tháng"');
     return;
   }
   if (ent === 'spend') {
-    if (!/^\d{4}-\d{2}$/.test(String(r.month || ''))) throw new Error('Tháng phải có dạng yyyy-MM');
+    if (!validMonth_(r.month)) throw new Error('Tháng phải có dạng yyyy-MM');
     if (!String(r.name || '').trim()) throw new Error('Thiếu tên khoản chi');
-    if (r.amount === '' || r.amount === null || isNaN(Number(r.amount)) || Number(r.amount) < 0) throw new Error('Số tiền thực chi phải là số từ 0 trở lên');
+    if (!num(r.amount) || Number(r.amount) < 0) throw new Error('Số tiền thực chi phải là số từ 0 trở lên');
     return;
   }
   if (ent === 'savings') {
-    if (!r.name) throw new Error('Nhập tên sổ/ngân hàng');
+    if (!String(r.name || '').trim()) throw new Error('Nhập tên sổ/ngân hàng');
+    if (['DEMAND', 'TERM_END', 'TERM_MONTHLY'].indexOf(r.type) < 0) throw new Error('Loại tiết kiệm không hợp lệ');
+    if (['active', 'closed'].indexOf(r.status) < 0) throw new Error('Trạng thái tiết kiệm không hợp lệ');
     const demand = r.type === 'DEMAND';   // không kỳ hạn: "gốc" là số dư (được bằng 0), lãi suất tùy chọn
     if (!num(r.principal) || (demand ? Number(r.principal) < 0 : Number(r.principal) <= 0)) throw new Error(demand ? 'Số dư không hợp lệ' : 'Số tiền gốc không hợp lệ');
-    if (!(demand && (r.rate === '' || r.rate === null || r.rate === undefined)) && (!num(r.rate) || Number(r.rate) < 0)) throw new Error('Lãi suất không hợp lệ');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(r.startDate))) throw new Error('Ngày gửi không hợp lệ');
-    if (r.type !== 'DEMAND' && (!num(r.termMonths) || Number(r.termMonths) < 1)) throw new Error('Kỳ hạn (tháng) không hợp lệ');
-    if (r.type === 'TERM_MONTHLY' && String(r.schedule || '').trim()) parseSchedule_(r.schedule); // báo lỗi nếu dòng nào sai
+    if (!(demand && blank_(r.rate)) && (!num(r.rate) || Number(r.rate) < 0)) throw new Error('Lãi suất không hợp lệ');
+    if (!validDate_(r.startDate)) throw new Error('Ngày gửi không hợp lệ');
+    if (r.type !== 'DEMAND' && (!num(r.termMonths) || !Number.isInteger(Number(r.termMonths)) || Number(r.termMonths) < 1 || Number(r.termMonths) > 1200)) throw new Error('Kỳ hạn (tháng) không hợp lệ');
+    if (r.type === 'TERM_MONTHLY' && String(r.schedule || '').trim()) parseSchedule_(r.schedule, r.startDate); // báo lỗi nếu dòng nào sai
   } else if (ent === 'tx') {
     if (!r.symbol) throw new Error('Nhập mã');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(r.date))) throw new Error('Ngày không hợp lệ');
+    if (!validDate_(r.date)) throw new Error('Ngày không hợp lệ');
     if (!num(r.qty) || Number(r.qty) <= 0) throw new Error('Số lượng không hợp lệ');
     if (!num(r.price) || Number(r.price) < 0) throw new Error('Giá không hợp lệ');
+    if (['BUY', 'SELL'].indexOf(r.side) < 0) throw new Error('Loại giao dịch không hợp lệ');
+    if (['STOCK', 'FUND', 'ETF', 'OTHER'].indexOf(r.assetType) < 0) throw new Error('Loại tài sản không hợp lệ');
+    if (!blank_(r.fee) && (!num(r.fee) || Number(r.fee) < 0)) throw new Error('Phí giao dịch không hợp lệ');
     if (String(r.currency || '').trim() && String(r.currency).toUpperCase() !== 'VND') {
       if (!/^[A-Za-z]{3}$/.test(String(r.currency).trim())) throw new Error('Tiền tệ gồm 3 chữ cái (VD: USD)');
       if (!num(r.fxRate) || Number(r.fxRate) <= 0) throw new Error('Nhập tỷ giá sang VND (VD: 1 USD = 26000 ₫)');
     }
   } else if (ent === 'salary') {
-    if (!/^\d{4}-\d{2}$/.test(String(r.month))) throw new Error('Tháng không hợp lệ (yyyy-MM)');
+    if (!validMonth_(r.month)) throw new Error('Tháng không hợp lệ (yyyy-MM)');
     if (!num(r.base) || Number(r.base) < 0) throw new Error('Lương không hợp lệ');
+    ['allowance', 'bonus', 'exempt', 'otherDeduction', 'insBase', 'dependents'].forEach(function (key) {
+      if (!blank_(r[key]) && (!num(r[key]) || Number(r[key]) < 0 || (key === 'dependents' && !Number.isInteger(Number(r[key]))))) {
+        throw new Error('Giá trị không hợp lệ: ' + key);
+      }
+    });
   } else if (ent === 'period') {
-    if (!/^\d{4}-\d{2}$/.test(String(r.from))) throw new Error('Tháng áp dụng không hợp lệ (yyyy-MM)');
+    if (!validMonth_(r.from)) throw new Error('Tháng áp dụng không hợp lệ (yyyy-MM)');
     if (String(r.to || '').trim() !== '') {
-      if (!/^\d{4}-\d{2}$/.test(String(r.to))) throw new Error('Tháng kết thúc không hợp lệ (yyyy-MM), hoặc để trống nếu không giới hạn');
+      if (!validMonth_(r.to)) throw new Error('Tháng kết thúc không hợp lệ (yyyy-MM), hoặc để trống nếu không giới hạn');
       if (String(r.to) < String(r.from)) throw new Error('Tháng kết thúc phải sau hoặc bằng tháng bắt đầu');
     }
     const keys = DEFAULT_CONFIG.map(function (d) { return d[0]; });
@@ -611,10 +634,10 @@ function monthsBetween_(a, b) {
 
 /** Áp dụng cùng một mức lương cho nhiều tháng liên tiếp (tháng đã có thì ghi đè) */
 function saveSalaryRange_(rec, endMonth) {
-  const re = /^\d{4}-\d{2}$/;
-  if (!re.test(String(rec.month))) throw new Error('Tháng bắt đầu không hợp lệ');
-  if (!re.test(String(endMonth))) throw new Error('Tháng kết thúc không hợp lệ');
+  if (!validMonth_(rec.month)) throw new Error('Tháng bắt đầu không hợp lệ');
+  if (!validMonth_(endMonth)) throw new Error('Tháng kết thúc không hợp lệ');
   if (String(endMonth) < String(rec.month)) throw new Error('Tháng kết thúc phải sau hoặc bằng tháng bắt đầu');
+  validate_('salary', rec);
   const months = monthsBetween_(rec.month, endMonth);
   if (months.length > 120) throw new Error('Tối đa 120 tháng mỗi lần');
   const existing = {};
@@ -636,11 +659,10 @@ function saveSalaryRange_(rec, endMonth) {
  * ô để trống = giữ nguyên. Kiểm tra toàn bộ trước khi ghi: một giá trị sai thì không lưu dòng nào.
  */
 function savePeriodBatch_(p) {
-  const re = /^\d{4}-\d{2}$/;
   const from = String((p && p.from) || '').trim(), to = String((p && p.to) || '').trim();
-  if (!re.test(from)) throw new Error('Tháng áp dụng không hợp lệ (yyyy-MM)');
+  if (!validMonth_(from)) throw new Error('Tháng áp dụng không hợp lệ (yyyy-MM)');
   if (to !== '') {
-    if (!re.test(to)) throw new Error('Tháng kết thúc không hợp lệ (yyyy-MM), hoặc để trống nếu không giới hạn');
+    if (!validMonth_(to)) throw new Error('Tháng kết thúc không hợp lệ (yyyy-MM), hoặc để trống nếu không giới hạn');
     if (to < from) throw new Error('Tháng kết thúc phải sau hoặc bằng tháng bắt đầu');
   }
   const known = DEFAULT_CONFIG.map(function (d) { return d[0]; });
@@ -697,10 +719,10 @@ function checkBrackets_(str) {
     const x = part.split(':');
     if (x.length !== 2) throw new Error('Biểu thuế: "' + part.trim() + '" phải có dạng giới hạn:thuế suất (VD 10000000:5). Các bậc cách nhau bằng dấu phẩy');
     const lim = x[0].trim().toLowerCase(), rs = x[1].trim(), rate = Number(rs);
-    if (rs === '' || isNaN(rate) || rate < 0 || rate > 100) throw new Error('Biểu thuế: thuế suất "' + rs + '" không hợp lệ (0-100)');
+    if (rs === '' || !Number.isFinite(rate) || rate < 0 || rate > 100) throw new Error('Biểu thuế: thuế suất "' + rs + '" không hợp lệ (0-100)');
     const isInf = lim === 'inf' || lim === 'infinity';
     const limit = isInf ? Infinity : Number(lim);
-    if (!isInf && (lim === '' || isNaN(limit) || limit <= 0)) throw new Error('Biểu thuế: giới hạn "' + x[0].trim() + '" không hợp lệ');
+    if (!isInf && (lim === '' || !Number.isFinite(limit) || limit <= 0)) throw new Error('Biểu thuế: giới hạn "' + x[0].trim() + '" không hợp lệ');
     if (limit <= prev) throw new Error('Biểu thuế: giới hạn các bậc phải tăng dần, và "inf" chỉ dùng cho bậc cuối');
     prev = limit;
     if (i === parts.length - 1 && !isInf) throw new Error('Biểu thuế: bậc cuối phải là "inf" (VD ...,inf:35), nếu không phần thu nhập vượt bậc cuối sẽ không bị tính thuế');
@@ -712,15 +734,19 @@ function checkConfigValue_(key, value) {
   const v = String(value === null || value === undefined ? '' : value).trim();
   if (v === '') return;
   if (TEXT_KEYS.indexOf(key) < 0) {
-    if (isNaN(Number(v)) || Number(v) < 0) {
+    if (!finiteNumber_(v) || Number(v) < 0) {
       throw new Error('"' + key + '" phải là số không âm (đang nhập: ' + v + '). Số thập phân dùng dấu chấm (VD 1.5), không nhập ký hiệu % hay dấu phẩy ngăn cách nghìn');
     }
+    if (['bhxhRate', 'bhytRate', 'bhtnRate', 'sellTaxRate', 'savingsTaxRate'].indexOf(key) >= 0 && Number(v) > 100) {
+      throw new Error('"' + key + '" phải nằm trong khoảng 0–100%');
+    }
+    if (key === 'defaultDependents' && !Number.isInteger(Number(v))) throw new Error('Số người phụ thuộc phải là số nguyên');
   } else if (key === 'taxBrackets') {
     checkBrackets_(v);
   } else if (key === 'regionMin') {
     v.split(',').forEach(function (p) {
       const x = p.split(':');
-      if (x.length !== 2 || x[0].trim() === '' || isNaN(Number(x[1])) || x[1].trim() === '' || Number(x[1]) <= 0) {
+      if (x.length !== 2 || x[0].trim() === '' || !finiteNumber_(x[1]) || Number(x[1]) <= 0) {
         throw new Error('Lương tối thiểu vùng: "' + p.trim() + '" phải có dạng vùng:số tiền (VD 1:5310000)');
       }
     });
@@ -769,7 +795,7 @@ function daysBetween_(a, b) { return Math.round((b - a) / 86400000); }
  * Đọc lịch trả lãi thực tế. Mỗi dòng: một ngày (dd/mm/yyyy hoặc yyyy-mm-dd), có thể kèm số tiền
  * (cho phép dấu chấm/phẩy ngăn cách và chữ "đ"). Trả về [{date:'yyyy-MM-dd', amount:number|null}] đã sắp theo ngày.
  */
-function parseSchedule_(text) {
+function parseSchedule_(text, startDate) {
   const pad = function (n) { return n < 10 ? '0' + n : String(n); };
   const rows = [];
   String(text || '').split(/\r?\n/).forEach(function (line, idx) {
@@ -778,11 +804,18 @@ function parseSchedule_(text) {
     const dm = t.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})|(\d{4})-(\d{1,2})-(\d{1,2})/);
     if (!dm) throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': không thấy ngày (dd/mm/yyyy hoặc yyyy-mm-dd)');
     const y = Number(dm[3] || dm[4]), m = Number(dm[2] || dm[5]), d = Number(dm[1] || dm[6]);
-    if (m < 1 || m > 12 || d < 1 || d > 31) throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': ngày không hợp lệ');
-    const digits = t.replace(dm[0], '').replace(/[^\d]/g, '');
-    rows.push({ date: y + '-' + pad(m) + '-' + pad(d), amount: digits ? Number(digits) : null });
+    const date = y + '-' + pad(m) + '-' + pad(d);
+    if (!validDate_(date) || (startDate && date < startDate)) throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': ngày không hợp lệ hoặc trước ngày gửi');
+    const rest = t.replace(dm[0], '');
+    if (/-\d/.test(rest)) throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': số tiền không được âm');
+    const digits = rest.replace(/[^\d]/g, '');
+    if (digits && !Number.isFinite(Number(digits))) throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': số tiền không hợp lệ');
+    rows.push({ date: date, amount: digits ? Number(digits) : null });
   });
   rows.sort(function (a, b) { return a.date.localeCompare(b.date); });
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i].date === rows[i - 1].date) throw new Error('Lịch trả lãi: ngày bị trùng ' + rows[i].date);
+  }
   return rows;
 }
 
@@ -793,9 +826,12 @@ function calcSaving_(s, today) {
   const term = Number(s.termMonths) || 0;
   const out = { maturityDate: '', daysToMaturity: null, accrued: 0, totalInterest: 0, received: 0,
                 monthlyInterest: 0, nextPayout: '', nextPayoutAmount: 0, valueNow: P, matured: false,
-                schedule: null, warning: '' };
+                schedule: null, warning: '', scheduled: false };
   if (s.status === 'closed') { out.valueNow = 0; return out; }
+  // Legacy rows edited in Sheets may be invalid. Do not let one row break the dashboard.
+  if (!validDate_(s.startDate)) { out.warning = 'Ngày gửi/ngày cập nhật số dư không hợp lệ'; return out; }
   const start = parseDate_(s.startDate), t = parseDate_(today);
+  out.scheduled = s.type !== 'DEMAND' && start > t;
   const elapsed = Math.max(0, daysBetween_(start, t));
   if (s.type === 'DEMAND') {
     // Không kỳ hạn: số dư do bạn cập nhật tay; lãi chỉ là ước tính từ lần cập nhật gần nhất, không cộng vào số dư
@@ -806,7 +842,7 @@ function calcSaving_(s, today) {
   // Lịch trả lãi thực tế (VD: sản phẩm trả lãi theo số ngày thực tế, ngày trả và ngày đáo hạn do ngân hàng ấn định)
   if (s.type === 'TERM_MONTHLY' && String(s.schedule || '').trim()) {
     let rows = null;
-    try { rows = parseSchedule_(s.schedule); } catch (e) { out.warning = e.message; }
+    try { rows = parseSchedule_(s.schedule, s.startDate); } catch (e) { out.warning = e.message; }
     if (rows && rows.length) {
       let prev = start, mism = 0;
       out.schedule = rows.map(function (row, i) {
@@ -819,7 +855,7 @@ function calcSaving_(s, today) {
           if (Math.abs(interest - calc) > 2) mism++;
         }
         prev = dt;
-        return { date: row.date, interest: interest, paid: dt <= t };
+        return { date: row.date, interest: interest, paid: dt < t };
       });
       const lastRow = out.schedule[out.schedule.length - 1];
       out.maturityDate = lastRow.date;
@@ -842,6 +878,7 @@ function calcSaving_(s, today) {
       return out;
     }
   }
+  if (!Number.isInteger(term) || term < 1 || term > 1200) { out.warning = 'Kỳ hạn (tháng) không hợp lệ'; return out; }
   const mat = addMonths_(start, term);
   const termDays = Math.max(1, daysBetween_(start, mat));
   out.maturityDate = fmtDate_(mat);
@@ -854,7 +891,7 @@ function calcSaving_(s, today) {
   } else { // TERM_MONTHLY
     const mi = Math.round(P * r / 12);
     let k = 0;
-    while (k < term && addMonths_(start, k + 1) <= t) k++;
+    while (k < term && addMonths_(start, k + 1) < t) k++;
     out.monthlyInterest = mi;
     out.received = mi * k;
     out.totalInterest = mi * term;
@@ -862,7 +899,7 @@ function calcSaving_(s, today) {
       const prev = addMonths_(start, k), next = addMonths_(start, k + 1);
       out.nextPayout = fmtDate_(next);
       out.nextPayoutAmount = mi;
-      out.accrued = Math.round(mi * daysBetween_(prev, t) / Math.max(1, daysBetween_(prev, next)));
+      out.accrued = Math.round(mi * Math.min(1, Math.max(0, daysBetween_(prev, t)) / Math.max(1, daysBetween_(prev, next))));
     }
     out.valueNow = P + out.accrued;
   }
@@ -1130,6 +1167,7 @@ function upcomingIncome_(active, salary, today, cfg, horizon) {
   active.forEach(function (s) {
     if (s.type === 'DEMAND') return;
     const c = s.calc, P = Number(s.principal) || 0, r = (Number(s.rate) || 0) / 100, term = Number(s.termMonths) || 0;
+    if (!validDate_(s.startDate)) return;
     if (s.type === 'TERM_MONTHLY') {
       if (c.schedule && c.schedule.length) {
         c.schedule.forEach(function (x, i) {
@@ -1137,6 +1175,7 @@ function upcomingIncome_(active, salary, today, cfg, horizon) {
           add({ kind: last ? 'maturity' : 'interest', name: s.name, date: x.date, interest: Math.round(x.interest * keep), principal: last ? P : 0 });
         });
       } else {
+        if (!Number.isInteger(term) || term < 1 || term > 1200) return;
         const start = parseDate_(s.startDate), mi = Math.round(P * r / 12);
         for (let k = 1; k <= term; k++) {
           const last = k === term;
@@ -1182,7 +1221,7 @@ function buildDashboard_(savings, portfolio, salary, today, cfg) {
   const active = savings.filter(function (s) { return s.status !== 'closed'; });
   const sPrincipal = active.reduce(function (a, s) { return a + Number(s.principal); }, 0);
   const sValue = active.reduce(function (a, s) { return a + s.calc.valueNow; }, 0);
-  const monthlyIncome = active.filter(function (s) { return s.type === 'TERM_MONTHLY' && !s.calc.matured; })
+  const monthlyIncome = active.filter(function (s) { return s.type === 'TERM_MONTHLY' && !s.calc.matured && !s.calc.scheduled; })
     .reduce(function (a, s) { return a + s.calc.monthlyInterest; }, 0);
   const byType = { DEMAND: 0, TERM_END: 0, TERM_MONTHLY: 0 };
   active.forEach(function (s) { byType[s.type] = (byType[s.type] || 0) + s.calc.valueNow; });
@@ -1265,19 +1304,11 @@ function aiSummaryBuild_() {
   const series = (d.salarySeries || []).slice(-6);
   const avgNet = series.length ? series.reduce(function (a, s) { return a + s.net; }, 0) / series.length : 0;
   const ls = d.latestSalary;
-  const spend = (b.expenses || []).filter(function (x) { return x.status !== 'paused'; })
-    .reduce(function (a, x) { return a + (Number(x.amount) || 0); }, 0);
   // Chi tiêu: ngân sách tháng này so với thực chi, và tổng thực chi các tháng gần đây
   const curM = b.today.slice(0, 7), lowN = function (x) { return String(x || '').trim().toLowerCase(); };
-  const budgetOf = function (m) {
-    const out = {}, order = [];
-    (b.expenses || []).filter(function (x) { return x.status !== 'paused' && (!x.from || String(x.from) <= m) && (!x.to || m <= String(x.to)); })
-      .sort(function (a, c) { return String(a.from || '').localeCompare(String(c.from || '')); })
-      .forEach(function (x) { const k = lowN(x.name); if (!(k in out)) order.push(k); out[k] = { name: String(x.name).trim(), amount: Number(x.amount) || 0 }; });
-    return { out: out, order: order };
-  };
   const spendIn = function (m) { return (b.spends || []).filter(function (r) { return r.month === m; }); };
-  const bm = budgetOf(curM), spCur = spendIn(curM);
+  const bm = effectiveBudget_(b.expenses, curM), spCur = spendIn(curM);
+  const spend = bm.order.reduce(function (a, k) { return a + bm.out[k].amount; }, 0);
   const byKhoan = bm.order.map(function (k) {
     const r = spCur.filter(function (x) { return lowN(x.name) === k; })[0];
     return { khoan: bm.out[k].name, ngan_sach: round(bm.out[k].amount), thuc_chi: r ? round(r.amount) : null };
@@ -1289,6 +1320,12 @@ function aiSummaryBuild_() {
     return { thang: m, tong_thuc_chi: round(rows.reduce(function (a, r) { return a + (Number(r.amount) || 0); }, 0)),
              theo_khoan: rows.map(function (r) { return { khoan: String(r.name), so_tien: round(r.amount) }; }) };
   }).filter(function (x) { return x; });
+  // Include actual-only categories in the AI breakdown, as in the spending table.
+  spCur.forEach(function (r) {
+    if (!byKhoan.some(function (x) { return lowN(x.khoan) === lowN(r.name); })) {
+      byKhoan.push({ khoan: String(r.name || '').trim(), ngan_sach: 0, thuc_chi: round(r.amount) });
+    }
+  });
   const chiTieu = (byKhoan.length || recent.length) ? {
     thang_nay: { thang: curM, tong_ngan_sach: round(byKhoan.reduce(function (a, x) { return a + x.ngan_sach; }, 0)),
                  tong_thuc_chi_da_nhap: round(spCur.reduce(function (a, r) { return a + (Number(r.amount) || 0); }, 0)), theo_khoan: byKhoan },
@@ -1317,7 +1354,7 @@ function aiSummaryBuild_() {
   };
 }
 
-const AI_SUM_KEY = 'AI_SUMMARY_V1';
+const AI_SUM_KEY = 'AI_SUMMARY_V2';
 /** Tóm tắt dùng chung cho phân tích và chat: nhớ 5 phút, tự xóa ngay khi có thay đổi dữ liệu (xem api) để khỏi tính lại mỗi tin nhắn */
 function aiSummary_() {
   const cache = CacheService.getScriptCache();
@@ -1527,12 +1564,21 @@ function describeScenario_(sc, labels) {
 }
 
 /** Tổng ngân sách một tháng (cùng quy tắc "dòng có từ-tháng muộn hơn thắng" như trình duyệt) */
-function simBudgetTotal_(expenses, m) {
-  const out = {};
+// Shared effective budget rule for AI summary and simulation (latest start month wins).
+function effectiveBudget_(expenses, m) {
+  const out = Object.create(null), order = [];
   (expenses || []).filter(function (x) { return x.status !== 'paused' && (!x.from || String(x.from) <= m) && (!x.to || m <= String(x.to)); })
     .sort(function (a, c) { return String(a.from || '').localeCompare(String(c.from || '')); })
-    .forEach(function (x) { out[String(x.name).trim().toLowerCase()] = Number(x.amount) || 0; });
-  return Object.keys(out).reduce(function (a, k) { return a + out[k]; }, 0);
+    .forEach(function (x) {
+      const k = String(x.name || '').trim().toLowerCase();
+      if (!(k in out)) order.push(k);
+      out[k] = { name: String(x.name || '').trim(), amount: Number(x.amount) || 0 };
+    });
+  return { out: out, order: order };
+}
+function simBudgetTotal_(expenses, m) {
+  const b = effectiveBudget_(expenses, m);
+  return b.order.reduce(function (a, k) { return a + b.out[k].amount; }, 0);
 }
 
 /**

@@ -8,6 +8,7 @@ on:
       - appsscript.json
       - .github/workflows/deploy-apps-script.yml
       - scripts/deploy-apps-script.sh
+      - tests/**
   workflow_dispatch:
     inputs:
       mode:
@@ -42,6 +43,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+      - name: Run regression tests
+        run: node --test tests/*.test.js
       - name: Install clasp
         run: npm install --global --no-audit --no-fund @google/clasp@3.4.1
       - name: Verify or deploy
