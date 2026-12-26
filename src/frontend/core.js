@@ -57,8 +57,14 @@ function call(action, payload){
       .withFailureHandler(function(e){ fin(rej, e); }).api(action, payload || {});
   });
 }
+var LOAD_SEQ = 0;
 function load(){
-  return call('bootstrap').then(function(d){ S = d; renderAll(); }).catch(function(e){
+  var seq = ++LOAD_SEQ;
+  return call('bootstrap').then(function(d){
+    if (seq !== LOAD_SEQ) return;
+    S = d; renderAll();
+  }).catch(function(e){
+    if (seq !== LOAD_SEQ) return;
     bad('Lỗi tải dữ liệu: ' + e.message);
     var b = document.querySelector('#t-dash .boot');
     if (b) b.innerHTML = '<div class="neg">Không tải được dữ liệu.</div><div class="sub">' + esc(e.message) + '</div><button class="btn" onclick="location.reload()">Tải lại</button>';

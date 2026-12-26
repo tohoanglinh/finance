@@ -1,6 +1,6 @@
 // ===================== ĐIỂM VÀO WEB APP =====================
 function doGet() {
-  ensureSetup_(true);
+  ensureSetup_(false);
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('Tài chính cá nhân')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -40,7 +40,9 @@ function api(action, p) {
       // Có thể một sheet vừa bị xóa/đổi tên khi cờ khởi tạo còn hiệu lực: khởi tạo lại rồi thử lại đúng một lần
       if (/null|undefined/i.test(String(e && e.message)) && /Cannot read|reading|of null|of undefined/i.test(String(e && e.message))) {
         ensureSetup_(true);
-        return dispatch();
+        if (action === 'bootstrap' || action === 'calcSalary' || action === 'grossFromNet') return dispatch();
+        // Không tự gửi lại thao tác ghi/gọi AI: yêu cầu trước có thể đã thực hiện một phần.
+        throw new Error('Dữ liệu vừa được kiểm tra lại. Hãy tải lại trang, kiểm tra kết quả rồi thử lại nếu cần.');
       }
       throw e;
     }

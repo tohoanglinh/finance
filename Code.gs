@@ -103,7 +103,7 @@ const DEFAULT_CONFIG = [
 
 // ===================== ĐIỂM VÀO WEB APP =====================
 function doGet() {
-  ensureSetup_(true);
+  ensureSetup_(false);
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('Tài chính cá nhân')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -143,7 +143,9 @@ function api(action, p) {
       // Có thể một sheet vừa bị xóa/đổi tên khi cờ khởi tạo còn hiệu lực: khởi tạo lại rồi thử lại đúng một lần
       if (/null|undefined/i.test(String(e && e.message)) && /Cannot read|reading|of null|of undefined/i.test(String(e && e.message))) {
         ensureSetup_(true);
-        return dispatch();
+        if (action === 'bootstrap' || action === 'calcSalary' || action === 'grossFromNet') return dispatch();
+        // Không tự gửi lại thao tác ghi/gọi AI: yêu cầu trước có thể đã thực hiện một phần.
+        throw new Error('Dữ liệu vừa được kiểm tra lại. Hãy tải lại trang, kiểm tra kết quả rồi thử lại nếu cần.');
       }
       throw e;
     }
@@ -178,10 +180,18 @@ function schemaSig_() {
   return 'SETUP_' + h;
 }
 function ensureSetup_(force) {
-  const cache = CacheService.getScriptCache(), key = schemaSig_();
-  if (!force && cache.get(key)) return;
-  setup_();
-  cache.put(key, '1', 600);
+  const key = schemaSig_();
+  let cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (e) {}
+  const ready = function () { try { return cache && cache.get(key); } catch (e) { return false; } };
+  if (!force && ready()) return;
+  withLock_(function () {
+    // Một yêu cầu khác có thể đã khởi tạo trong lúc chờ khóa.
+    if (!force && ready()) return;
+    setup_();
+    SpreadsheetApp.flush();
+    try { if (cache) cache.put(key, '1', 600); } catch (e) {}
+  });
 }
 
 function setup_() {
@@ -236,7 +246,8 @@ function setup_() {
   if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
 }
 
-function tz_() { return ss_().getSpreadsheetTimeZone() || 'Asia/Ho_Chi_Minh'; }
+var TZ_CACHE_ = null;
+function tz_() { return TZ_CACHE_ || (TZ_CACHE_ = ss_().getSpreadsheetTimeZone() || 'Asia/Ho_Chi_Minh'); }
 function today_() { return Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd'); }
 
 function norm_(key, v) {
@@ -246,24 +257,70 @@ function norm_(key, v) {
   return v;
 }
 
-function readAll_(ent) {
+// Giữ số hàng thật để cập nhật theo lô mà không đụng các hàng trống/cột ngoài schema.
+function readRows_(ent, sh, last) {
   const sc = SCHEMA[ent];
-  const sh = ss_().getSheetByName(sc.sheet);
-  const last = sh.getLastRow();
   if (last < 2) return [];
   const vals = sh.getRange(2, 1, last - 1, sc.cols.length).getValues();
-  return vals.filter(function (r) { return r.some(function (c) { return c !== ''; }); })
-    .map(function (r) {
-      const o = {};
-      sc.cols.forEach(function (c, i) { o[c[0]] = c[0] === 'id' ? String(r[i]) : norm_(c[0], r[i]); });
-      return o;
-    });
+  const out = [];
+  vals.forEach(function (r, idx) {
+    if (!r.some(function (c) { return c !== ''; })) return;
+    const o = {};
+    sc.cols.forEach(function (c, i) { o[c[0]] = c[0] === 'id' ? String(r[i]) : norm_(c[0], r[i]); });
+    out.push({ row: idx + 2, record: o });
+  });
+  return out;
+}
+function readAll_(ent) {
+  const sh = ss_().getSheetByName(SCHEMA[ent].sheet);
+  return readRows_(ent, sh, sh.getLastRow()).map(function (r) { return r.record; });
 }
 
-function withLock_(fn) {
+// Kế hoạch đã kiểm tra hợp lệ, chỉ ghi những hàng mục tiêu; gộp các hàng liền nhau.
+function writeRows_(ent, sh, writes) {
+  if (!writes.length) return;
+  const sc = SCHEMA[ent], numeric = NUMERIC[ent] || [];
+  const ordered = writes.slice().sort(function (a, b) { return a.row - b.row; });
+  const max = ordered[ordered.length - 1].row, capacity = sh.getMaxRows();
+  if (max > capacity) sh.insertRowsAfter(capacity, max - capacity);
+  const groups = [];
+  ordered.forEach(function (w) {
+    let g = groups[groups.length - 1];
+    if (!g || g.row + g.values.length !== w.row) { g = {row: w.row, values: []}; groups.push(g); }
+    g.values.push(sc.cols.map(function (c) {
+      const v = w.record[c[0]];
+      if (v === undefined || v === null) return '';
+      return numeric.indexOf(c[0]) >= 0 && v !== '' && !isNaN(Number(v)) ? Number(v) : v;
+    }));
+  });
+  groups.forEach(function (g) {
+    (sc.text || []).concat(numeric).forEach(function (k) {
+      const ci = sc.cols.findIndex(function (c) { return c[0] === k; }) + 1;
+      sh.getRange(g.row, ci, g.values.length, 1).setNumberFormat(numeric.indexOf(k) >= 0 ? '0.########' : '@');
+    });
+    sh.getRange(g.row, 1, g.values.length, sc.cols.length).setValues(g.values);
+  });
+}
+function maxId_(ent, rows) {
+  const re = new RegExp('^' + ID_PREFIX[ent] + '-(\\d+)$', 'i');
+  return rows.reduce(function (max, r) {
+    const m = re.exec(String(r.record.id));
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 0);
+}
+
+function withLock_(fn, readOnly) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw new Error('Hệ thống đang bận, hãy thử lại sau vài giây');
-  try { return fn(); } finally { lock.releaseLock(); }
+  try { return fn(); }
+  finally {
+    try { if (!readOnly) SpreadsheetApp.flush(); }
+    finally {
+      // Bỏ cache AI ngay trong khóa ghi, kể cả khi ghi một phần rồi lỗi.
+      try { if (!readOnly) CacheService.getScriptCache().remove(AI_SUM_KEY); } catch (e) {}
+      lock.releaseLock();
+    }
+  }
 }
 
 function findRow_(sh, sc, keyName, keyVal) {
@@ -359,7 +416,7 @@ function idFmt_(pre, n) { return pre + '-' + (n < 10 ? '00' + n : (n < 100 ? '0'
 /** ID kế tiếp = số lớn nhất đang có theo dạng TIỀN_TỐ-số, cộng 1 (ID cũ kiểu ngẫu nhiên được bỏ qua) */
 function nextId_(ent, sh) {
   const pre = ID_PREFIX[ent];
-  const re = new RegExp('^' + pre + '-(\\d+)$');
+  const re = new RegExp('^' + pre + '-(\\d+)$', 'i');
   const last = sh.getLastRow();
   let max = 0;
   if (last >= 2) {
@@ -420,7 +477,11 @@ function refreshPrices_(onlySymbol, background) {
   const rl = LockService.getUserLock();
   if (!rl.tryLock(1000)) return { updated: 0, results: [], busy: true };
   try {
-    if (background) props.setProperty('LAST_BG_REFRESH', String(Date.now()));
+    if (background) {
+      const last = Number(props.getProperty('LAST_BG_REFRESH')) || 0;
+      if (Date.now() - last < 30 * 60 * 1000) return { updated: 0, results: [], skipped: true };
+      props.setProperty('LAST_BG_REFRESH', String(Date.now()));
+    }
     return refreshPricesRun_(onlySymbol);
   } finally { rl.releaseLock(); }
 }
@@ -466,18 +527,28 @@ function refreshPricesRun_(onlySymbol) {
     const results = [];
     let updated = 0;
     withLock_(function () {   // chỉ giữ khóa lưu dữ liệu trong lúc ghi kết quả (rất nhanh)
+    const current = new Map();
+    readRows_('price', sh, sh.getLastRow()).forEach(function (x) {
+      const sym = String(x.record.symbol).toUpperCase();
+      if (!current.has(sym)) current.set(sym, x);
+    });
     rows.forEach(function (r, i) {
       const px = vals[i][0], fx = vals[i][1];
-      if (typeof px === 'number' && px > 0 && typeof fx === 'number' && fx > 0) {
+      const hit = current.get(String(r.symbol).toUpperCase());
+      // Không áp kết quả cũ lên dòng đã sửa/xóa trong lúc GOOGLEFINANCE tính.
+      if (!hit || ['auto','fx','price','updated','fxNow'].some(function (k) { return hit.record[k] !== r[k]; })) {
+        results.push({ symbol: r.symbol, ok: false, error: 'Dữ liệu giá đã thay đổi trong lúc cập nhật; giữ nguyên dữ liệu mới.' });
+        return;
+      }
+      if (typeof px === 'number' && Number.isFinite(px) && px > 0 && typeof fx === 'number' && Number.isFinite(fx) && fx > 0 && Number.isFinite(px * fx)) {
         const vnd = Math.round(px * fx);
-        const idx = findRow_(sh, sc, 'symbol', r.symbol);
-        if (idx > 0) {
-          sh.getRange(idx, colOf('price')).setNumberFormat('0.########').setValue(vnd);
-          sh.getRange(idx, colOf('updated')).setNumberFormat('@').setValue(today);
-          sh.getRange(idx, colOf('fxNow')).setNumberFormat('0.########').setValue(fx === 1 ? '' : fx);
-          updated++;
-          results.push({ symbol: r.symbol, ok: true, price: vnd });
-        }
+        const idx = hit.row;
+        sh.getRange(idx, colOf('price')).setNumberFormat('0.########');
+        sh.getRange(idx, colOf('updated')).setNumberFormat('@');
+        sh.getRange(idx, colOf('price'), 1, 2).setValues([[vnd, today]]);
+        sh.getRange(idx, colOf('fxNow')).setNumberFormat('0.########').setValue(fx === 1 ? '' : fx);
+        updated++;
+        results.push({ symbol: r.symbol, ok: true, price: vnd });
       } else {
         const why = (typeof px !== 'number' || !(px > 0)) ? 'giá: ' + String(px === '' ? '(trống)' : px) : 'tỷ giá ' + String(r.fx) + '/VND: ' + String(fx === '' ? '(trống)' : fx);
         results.push({ symbol: r.symbol, ok: false, error: 'Google Finance không trả về giá cho "' + r.auto + '" (' + why + ')' });
@@ -640,17 +711,33 @@ function saveSalaryRange_(rec, endMonth) {
   validate_('salary', rec);
   const months = monthsBetween_(rec.month, endMonth);
   if (months.length > 120) throw new Error('Tối đa 120 tháng mỗi lần');
-  const existing = {};
-  readAll_('salary').forEach(function (r) { existing[r.month] = true; });
-  let created = 0, updated = 0;
-  months.forEach(function (mo) {
-    const r = JSON.parse(JSON.stringify(rec));
-    delete r.id;
-    r.month = mo;
-    if (existing[mo]) updated++; else created++;
-    save_('salary', r);
+  return withLock_(function () {
+    const sh = ss_().getSheetByName(SCHEMA.salary.sheet);
+    const last = sh.getLastRow(), rows = readRows_('salary', sh, last);
+    const byMonth = new Map(), byId = new Map();
+    rows.forEach(function (x) {
+      if (!byMonth.has(x.record.month)) byMonth.set(x.record.month, x);
+      const id = String(x.record.id).toUpperCase();
+      if (!byId.has(id)) byId.set(id, x);
+    });
+    let next = last + 1, max = maxId_('salary', rows), created = 0, updated = 0;
+    const writes = months.map(function (mo) {
+      const r = JSON.parse(JSON.stringify(rec));
+      const old = byMonth.get(mo);
+      r.month = mo;
+      if (old) updated++; else created++;
+      // Giữ ID cũ và cách xử lý ID trống như save_.
+      r.id = old && old.record.id ? old.record.id : idFmt_(ID_PREFIX.salary, ++max);
+      const hit = byId.get(String(r.id).toUpperCase());
+      if (old && old.record.id && hit && hit.row !== old.row) throw new Error('Có ID lương trùng lặp. Hãy kiểm tra bảng Lương trước khi lưu nhiều tháng.');
+      validate_('salary', r);
+      return { row: hit ? hit.row : next++, record: r };
+    });
+    // ID trùng ở dữ liệu cũ có thể làm hai tháng trỏ cùng một hàng; không ghi đè mơ hồ.
+    if (new Set(writes.map(function (w) { return w.row; })).size !== writes.length) throw new Error('Có ID lương trùng lặp. Hãy kiểm tra bảng Lương trước khi lưu nhiều tháng.');
+    writeRows_('salary', sh, writes);
+    return { created: created, updated: updated, total: months.length };
   });
-  return { created: created, updated: updated, total: months.length };
 }
 
 /**
@@ -665,36 +752,44 @@ function savePeriodBatch_(p) {
     if (!validMonth_(to)) throw new Error('Tháng kết thúc không hợp lệ (yyyy-MM), hoặc để trống nếu không giới hạn');
     if (to < from) throw new Error('Tháng kết thúc phải sau hoặc bằng tháng bắt đầu');
   }
-  const known = DEFAULT_CONFIG.map(function (d) { return d[0]; });
-  const base = cfgForMonth_(from);          // giá trị đang hiệu lực tại tháng bắt đầu
-  const vals = (p && p.values) || {};
-  const sameVal = function (k, a, b) {
-    a = String(a === null || a === undefined ? '' : a).trim();
-    b = String(b === null || b === undefined ? '' : b).trim();
-    if (a === b) return true;
-    if (TEXT_KEYS.indexOf(k) >= 0) return false;
-    return a !== '' && b !== '' && !isNaN(Number(a)) && !isNaN(Number(b)) && Number(a) === Number(b);
-  };
-  const changes = [];
-  known.forEach(function (k) {
-    if (vals[k] === undefined || vals[k] === null) return;
-    const v = String(vals[k]).trim();
-    if (v === '') return;
-    checkConfigValue_(k, v);
-    if (!sameVal(k, v, base[k])) changes.push({ key: k, value: v });
+  return withLock_(function () {
+    const known = DEFAULT_CONFIG.map(function (d) { return d[0]; });
+    const sh = ss_().getSheetByName(SCHEMA.period.sheet);
+    const last = sh.getLastRow(), rows = readRows_('period', sh, last);
+    const base = cfgFor_(getConfig_(), rows.map(function (r) { return r.record; }), from);          // giá trị đang hiệu lực tại tháng bắt đầu
+    const vals = (p && p.values) || {};
+    const sameVal = function (k, a, b) {
+      a = String(a === null || a === undefined ? '' : a).trim();
+      b = String(b === null || b === undefined ? '' : b).trim();
+      if (a === b) return true;
+      if (TEXT_KEYS.indexOf(k) >= 0) return false;
+      return a !== '' && b !== '' && !isNaN(Number(a)) && !isNaN(Number(b)) && Number(a) === Number(b);
+    };
+    const changes = [];
+    known.forEach(function (k) {
+      if (vals[k] === undefined || vals[k] === null) return;
+      const v = String(vals[k]).trim();
+      if (v === '') return;
+      checkConfigValue_(k, v);
+      if (!sameVal(k, v, base[k])) changes.push({ key: k, value: v });
+    });
+    if (!changes.length) throw new Error('Chưa có tham số nào khác với giá trị đang áp dụng tại tháng ' + from + '. Hãy sửa ít nhất một ô.');
+    // Vùng lương tối thiểu phải nằm trong danh sách regionMin sau khi áp dụng các thay đổi
+    const merged = {};
+    Object.keys(base).forEach(function (k) { merged[k] = base[k]; });
+    changes.forEach(function (c) { merged[c.key] = c.value; });
+    const rm = {};
+    String(merged.regionMin).split(',').forEach(function (x) { rm[x.split(':')[0].trim()] = true; });
+    if (!rm[String(merged.region).trim()]) throw new Error('Vùng lương tối thiểu "' + merged.region + '" không có trong danh sách regionMin');
+    let max = maxId_('period', rows);
+    const writes = changes.map(function (c, i) {
+      const r = { id: idFmt_(ID_PREFIX.period, ++max), from: from, to: to, key: c.key, value: c.value, note: String((p && p.note) || '').trim() };
+      validate_('period', r);
+      return { row: last + 1 + i, record: r };
+    });
+    writeRows_('period', sh, writes);
+    return { created: changes.length, keys: changes.map(function (c) { return c.key; }) };
   });
-  if (!changes.length) throw new Error('Chưa có tham số nào khác với giá trị đang áp dụng tại tháng ' + from + '. Hãy sửa ít nhất một ô.');
-  // Vùng lương tối thiểu phải nằm trong danh sách regionMin sau khi áp dụng các thay đổi
-  const merged = {};
-  Object.keys(base).forEach(function (k) { merged[k] = base[k]; });
-  changes.forEach(function (c) { merged[c.key] = c.value; });
-  const rm = {};
-  String(merged.regionMin).split(',').forEach(function (x) { rm[x.split(':')[0].trim()] = true; });
-  if (!rm[String(merged.region).trim()]) throw new Error('Vùng lương tối thiểu "' + merged.region + '" không có trong danh sách regionMin');
-  changes.forEach(function (c) {
-    save_('period', { from: from, to: to, key: c.key, value: c.value, note: String((p && p.note) || '').trim() });
-  });
-  return { created: changes.length, keys: changes.map(function (c) { return c.key; }) };
 }
 
 // ===================== CẤU HÌNH =====================
@@ -1101,7 +1196,7 @@ function bootstrap_() {
            configInfo: DEFAULT_CONFIG.map(function (d) { return { key: d[0], desc: d[2] }; }),
            savings: savings, tx: tx, prices: prices, portfolio: portfolio, salary: salary,
            expenses: readAll_('expense'), spends: readAll_('spend'),
-           dashboard: buildDashboard_(savings, portfolio, salary, today, cfg) };
+           dashboard: buildDashboard_(savings, portfolio, salary, today, cfg, periods) };
 }
 
 /**
@@ -1154,7 +1249,7 @@ function payDateOf_(month) {
  * Mọi khoản tiền sẽ nhận trong `horizon` ngày tới: lãi tiết kiệm (sau thuế khấu trừ), gốc hoàn lại khi đáo hạn, lương net.
  * Tháng chưa có dữ liệu lương được ước tính theo lương tháng gần nhất (bỏ thưởng).
  */
-function upcomingIncome_(active, salary, today, cfg, horizon) {
+function upcomingIncome_(active, salary, today, cfg, horizon, periodRows) {
   const H = horizon || 365;
   const tr = Number(cfg && cfg.savingsTaxRate), taxRate = isNaN(tr) ? 5 : tr, keep = 1 - taxRate / 100;
   const t = parseDate_(today);
@@ -1186,7 +1281,7 @@ function upcomingIncome_(active, salary, today, cfg, horizon) {
       add({ kind: 'maturity', name: s.name, date: c.maturityDate, interest: Math.round((Number(c.totalInterest) || 0) * keep), principal: P });
     }
   });
-  const periods = readAll_('period');   // đọc một lần cho mọi tháng ước tính
+  const periods = salary.length ? (periodRows || readAll_('period')) : [];
   const byMonth = {};
   salary.forEach(function (s) { byMonth[s.month] = s; });
   const curM = today.slice(0, 7);
@@ -1217,7 +1312,7 @@ function ladderEvents_(active, today, cfg) {
   return { taxRate: r.taxRate, events: r.events.map(function (e) { return { kind: e.kind, name: e.name, date: e.date, interest: e.interest, principal: e.principal }; }) };
 }
 
-function buildDashboard_(savings, portfolio, salary, today, cfg) {
+function buildDashboard_(savings, portfolio, salary, today, cfg, periods) {
   const active = savings.filter(function (s) { return s.status !== 'closed'; });
   const sPrincipal = active.reduce(function (a, s) { return a + Number(s.principal); }, 0);
   const sValue = active.reduce(function (a, s) { return a + s.calc.valueNow; }, 0);
@@ -1250,7 +1345,7 @@ function buildDashboard_(savings, portfolio, salary, today, cfg) {
   return { savingsPrincipal: sPrincipal, savingsValue: sValue, termPrincipal: termPrincipal, termValue: termValue,
            demandBalance: demandBalance, demandAccounts: demandAccounts, monthlyInterestIncome: monthlyIncome, savingsByType: byType,
            investValue: portfolio.totals.value, investCost: portfolio.totals.cost, investUnrealized: portfolio.totals.unrealized,
-           investRealized: portfolio.totals.realized, totalAssets: sValue + portfolio.totals.value, upcoming: upcoming, nextSavingsPayout: nextSavingsPayout_(active, today, cfg), incoming: upcomingIncome_(active, salary, today, cfg, 365), ladder: ladderEvents_(active, today, cfg),
+           investRealized: portfolio.totals.realized, totalAssets: sValue + portfolio.totals.value, upcoming: upcoming, nextSavingsPayout: nextSavingsPayout_(active, today, cfg), incoming: upcomingIncome_(active, salary, today, cfg, 365, periods), ladder: ladderEvents_(active, today, cfg),
            latestSalary: past.length ? { month: past[0].month, net: past[0].calc.net, gross: past[0].calc.gross, tax: past[0].calc.tax } : null,
            ytd: ytd, yearPlan: plan, salarySeries: series };
 }
@@ -1357,14 +1452,18 @@ function aiSummaryBuild_() {
 const AI_SUM_KEY = 'AI_SUMMARY_V2';
 /** Tóm tắt dùng chung cho phân tích và chat: nhớ 5 phút, tự xóa ngay khi có thay đổi dữ liệu (xem api) để khỏi tính lại mỗi tin nhắn */
 function aiSummary_() {
-  const cache = CacheService.getScriptCache();
-  try {
-    const hit = cache.get(AI_SUM_KEY);
-    if (hit) { const o = JSON.parse(hit); if (o && o.ngay === today_()) return o; }
-  } catch (e) { /* cache hỏng: tính lại */ }
-  const s = aiSummaryBuild_();
-  try { cache.put(AI_SUM_KEY, JSON.stringify(s), 300); } catch (e) { /* quá lớn hoặc lỗi cache: bỏ qua */ }
-  return s;
+  // Đọc/ghi cache trong cùng khóa với thao tác ghi dữ liệu; không giữ khóa khi gọi AI.
+  return withLock_(function () {
+    let cache = null;
+    try {
+      cache = CacheService.getScriptCache();
+      const hit = cache.get(AI_SUM_KEY);
+      if (hit) { const o = JSON.parse(hit); if (o && o.ngay === today_()) return o; }
+    } catch (e) { /* cache hỏng: tính lại */ }
+    const s = aiSummaryBuild_();
+    try { if (cache) cache.put(AI_SUM_KEY, JSON.stringify(s), 300); } catch (e) {}
+    return s;
+  }, true);
 }
 
 function aiCall_(cfg, system, user, opts) {

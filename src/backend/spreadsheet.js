@@ -24,10 +24,18 @@ function schemaSig_() {
   return 'SETUP_' + h;
 }
 function ensureSetup_(force) {
-  const cache = CacheService.getScriptCache(), key = schemaSig_();
-  if (!force && cache.get(key)) return;
-  setup_();
-  cache.put(key, '1', 600);
+  const key = schemaSig_();
+  let cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (e) {}
+  const ready = function () { try { return cache && cache.get(key); } catch (e) { return false; } };
+  if (!force && ready()) return;
+  withLock_(function () {
+    // Một yêu cầu khác có thể đã khởi tạo trong lúc chờ khóa.
+    if (!force && ready()) return;
+    setup_();
+    SpreadsheetApp.flush();
+    try { if (cache) cache.put(key, '1', 600); } catch (e) {}
+  });
 }
 
 function setup_() {
@@ -82,7 +90,8 @@ function setup_() {
   if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
 }
 
-function tz_() { return ss_().getSpreadsheetTimeZone() || 'Asia/Ho_Chi_Minh'; }
+var TZ_CACHE_ = null;
+function tz_() { return TZ_CACHE_ || (TZ_CACHE_ = ss_().getSpreadsheetTimeZone() || 'Asia/Ho_Chi_Minh'); }
 function today_() { return Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd'); }
 
 function norm_(key, v) {
@@ -92,24 +101,70 @@ function norm_(key, v) {
   return v;
 }
 
-function readAll_(ent) {
+// Giữ số hàng thật để cập nhật theo lô mà không đụng các hàng trống/cột ngoài schema.
+function readRows_(ent, sh, last) {
   const sc = SCHEMA[ent];
-  const sh = ss_().getSheetByName(sc.sheet);
-  const last = sh.getLastRow();
   if (last < 2) return [];
   const vals = sh.getRange(2, 1, last - 1, sc.cols.length).getValues();
-  return vals.filter(function (r) { return r.some(function (c) { return c !== ''; }); })
-    .map(function (r) {
-      const o = {};
-      sc.cols.forEach(function (c, i) { o[c[0]] = c[0] === 'id' ? String(r[i]) : norm_(c[0], r[i]); });
-      return o;
-    });
+  const out = [];
+  vals.forEach(function (r, idx) {
+    if (!r.some(function (c) { return c !== ''; })) return;
+    const o = {};
+    sc.cols.forEach(function (c, i) { o[c[0]] = c[0] === 'id' ? String(r[i]) : norm_(c[0], r[i]); });
+    out.push({ row: idx + 2, record: o });
+  });
+  return out;
+}
+function readAll_(ent) {
+  const sh = ss_().getSheetByName(SCHEMA[ent].sheet);
+  return readRows_(ent, sh, sh.getLastRow()).map(function (r) { return r.record; });
 }
 
-function withLock_(fn) {
+// Kế hoạch đã kiểm tra hợp lệ, chỉ ghi những hàng mục tiêu; gộp các hàng liền nhau.
+function writeRows_(ent, sh, writes) {
+  if (!writes.length) return;
+  const sc = SCHEMA[ent], numeric = NUMERIC[ent] || [];
+  const ordered = writes.slice().sort(function (a, b) { return a.row - b.row; });
+  const max = ordered[ordered.length - 1].row, capacity = sh.getMaxRows();
+  if (max > capacity) sh.insertRowsAfter(capacity, max - capacity);
+  const groups = [];
+  ordered.forEach(function (w) {
+    let g = groups[groups.length - 1];
+    if (!g || g.row + g.values.length !== w.row) { g = {row: w.row, values: []}; groups.push(g); }
+    g.values.push(sc.cols.map(function (c) {
+      const v = w.record[c[0]];
+      if (v === undefined || v === null) return '';
+      return numeric.indexOf(c[0]) >= 0 && v !== '' && !isNaN(Number(v)) ? Number(v) : v;
+    }));
+  });
+  groups.forEach(function (g) {
+    (sc.text || []).concat(numeric).forEach(function (k) {
+      const ci = sc.cols.findIndex(function (c) { return c[0] === k; }) + 1;
+      sh.getRange(g.row, ci, g.values.length, 1).setNumberFormat(numeric.indexOf(k) >= 0 ? '0.########' : '@');
+    });
+    sh.getRange(g.row, 1, g.values.length, sc.cols.length).setValues(g.values);
+  });
+}
+function maxId_(ent, rows) {
+  const re = new RegExp('^' + ID_PREFIX[ent] + '-(\\d+)$', 'i');
+  return rows.reduce(function (max, r) {
+    const m = re.exec(String(r.record.id));
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 0);
+}
+
+function withLock_(fn, readOnly) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw new Error('Hệ thống đang bận, hãy thử lại sau vài giây');
-  try { return fn(); } finally { lock.releaseLock(); }
+  try { return fn(); }
+  finally {
+    try { if (!readOnly) SpreadsheetApp.flush(); }
+    finally {
+      // Bỏ cache AI ngay trong khóa ghi, kể cả khi ghi một phần rồi lỗi.
+      try { if (!readOnly) CacheService.getScriptCache().remove(AI_SUM_KEY); } catch (e) {}
+      lock.releaseLock();
+    }
+  }
 }
 
 function findRow_(sh, sc, keyName, keyVal) {
@@ -205,7 +260,7 @@ function idFmt_(pre, n) { return pre + '-' + (n < 10 ? '00' + n : (n < 100 ? '0'
 /** ID kế tiếp = số lớn nhất đang có theo dạng TIỀN_TỐ-số, cộng 1 (ID cũ kiểu ngẫu nhiên được bỏ qua) */
 function nextId_(ent, sh) {
   const pre = ID_PREFIX[ent];
-  const re = new RegExp('^' + pre + '-(\\d+)$');
+  const re = new RegExp('^' + pre + '-(\\d+)$', 'i');
   const last = sh.getLastRow();
   let max = 0;
   if (last >= 2) {

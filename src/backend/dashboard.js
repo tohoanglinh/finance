@@ -13,7 +13,7 @@ function bootstrap_() {
            configInfo: DEFAULT_CONFIG.map(function (d) { return { key: d[0], desc: d[2] }; }),
            savings: savings, tx: tx, prices: prices, portfolio: portfolio, salary: salary,
            expenses: readAll_('expense'), spends: readAll_('spend'),
-           dashboard: buildDashboard_(savings, portfolio, salary, today, cfg) };
+           dashboard: buildDashboard_(savings, portfolio, salary, today, cfg, periods) };
 }
 
 /**
@@ -66,7 +66,7 @@ function payDateOf_(month) {
  * Mọi khoản tiền sẽ nhận trong `horizon` ngày tới: lãi tiết kiệm (sau thuế khấu trừ), gốc hoàn lại khi đáo hạn, lương net.
  * Tháng chưa có dữ liệu lương được ước tính theo lương tháng gần nhất (bỏ thưởng).
  */
-function upcomingIncome_(active, salary, today, cfg, horizon) {
+function upcomingIncome_(active, salary, today, cfg, horizon, periodRows) {
   const H = horizon || 365;
   const tr = Number(cfg && cfg.savingsTaxRate), taxRate = isNaN(tr) ? 5 : tr, keep = 1 - taxRate / 100;
   const t = parseDate_(today);
@@ -98,7 +98,7 @@ function upcomingIncome_(active, salary, today, cfg, horizon) {
       add({ kind: 'maturity', name: s.name, date: c.maturityDate, interest: Math.round((Number(c.totalInterest) || 0) * keep), principal: P });
     }
   });
-  const periods = readAll_('period');   // đọc một lần cho mọi tháng ước tính
+  const periods = salary.length ? (periodRows || readAll_('period')) : [];
   const byMonth = {};
   salary.forEach(function (s) { byMonth[s.month] = s; });
   const curM = today.slice(0, 7);
@@ -129,7 +129,7 @@ function ladderEvents_(active, today, cfg) {
   return { taxRate: r.taxRate, events: r.events.map(function (e) { return { kind: e.kind, name: e.name, date: e.date, interest: e.interest, principal: e.principal }; }) };
 }
 
-function buildDashboard_(savings, portfolio, salary, today, cfg) {
+function buildDashboard_(savings, portfolio, salary, today, cfg, periods) {
   const active = savings.filter(function (s) { return s.status !== 'closed'; });
   const sPrincipal = active.reduce(function (a, s) { return a + Number(s.principal); }, 0);
   const sValue = active.reduce(function (a, s) { return a + s.calc.valueNow; }, 0);
@@ -162,7 +162,7 @@ function buildDashboard_(savings, portfolio, salary, today, cfg) {
   return { savingsPrincipal: sPrincipal, savingsValue: sValue, termPrincipal: termPrincipal, termValue: termValue,
            demandBalance: demandBalance, demandAccounts: demandAccounts, monthlyInterestIncome: monthlyIncome, savingsByType: byType,
            investValue: portfolio.totals.value, investCost: portfolio.totals.cost, investUnrealized: portfolio.totals.unrealized,
-           investRealized: portfolio.totals.realized, totalAssets: sValue + portfolio.totals.value, upcoming: upcoming, nextSavingsPayout: nextSavingsPayout_(active, today, cfg), incoming: upcomingIncome_(active, salary, today, cfg, 365), ladder: ladderEvents_(active, today, cfg),
+           investRealized: portfolio.totals.realized, totalAssets: sValue + portfolio.totals.value, upcoming: upcoming, nextSavingsPayout: nextSavingsPayout_(active, today, cfg), incoming: upcomingIncome_(active, salary, today, cfg, 365, periods), ladder: ladderEvents_(active, today, cfg),
            latestSalary: past.length ? { month: past[0].month, net: past[0].calc.net, gross: past[0].calc.gross, tax: past[0].calc.tax } : null,
            ytd: ytd, yearPlan: plan, salarySeries: series };
 }

@@ -17,7 +17,11 @@ function refreshPrices_(onlySymbol, background) {
   const rl = LockService.getUserLock();
   if (!rl.tryLock(1000)) return { updated: 0, results: [], busy: true };
   try {
-    if (background) props.setProperty('LAST_BG_REFRESH', String(Date.now()));
+    if (background) {
+      const last = Number(props.getProperty('LAST_BG_REFRESH')) || 0;
+      if (Date.now() - last < 30 * 60 * 1000) return { updated: 0, results: [], skipped: true };
+      props.setProperty('LAST_BG_REFRESH', String(Date.now()));
+    }
     return refreshPricesRun_(onlySymbol);
   } finally { rl.releaseLock(); }
 }
@@ -63,18 +67,28 @@ function refreshPricesRun_(onlySymbol) {
     const results = [];
     let updated = 0;
     withLock_(function () {   // chỉ giữ khóa lưu dữ liệu trong lúc ghi kết quả (rất nhanh)
+    const current = new Map();
+    readRows_('price', sh, sh.getLastRow()).forEach(function (x) {
+      const sym = String(x.record.symbol).toUpperCase();
+      if (!current.has(sym)) current.set(sym, x);
+    });
     rows.forEach(function (r, i) {
       const px = vals[i][0], fx = vals[i][1];
-      if (typeof px === 'number' && px > 0 && typeof fx === 'number' && fx > 0) {
+      const hit = current.get(String(r.symbol).toUpperCase());
+      // Không áp kết quả cũ lên dòng đã sửa/xóa trong lúc GOOGLEFINANCE tính.
+      if (!hit || ['auto','fx','price','updated','fxNow'].some(function (k) { return hit.record[k] !== r[k]; })) {
+        results.push({ symbol: r.symbol, ok: false, error: 'Dữ liệu giá đã thay đổi trong lúc cập nhật; giữ nguyên dữ liệu mới.' });
+        return;
+      }
+      if (typeof px === 'number' && Number.isFinite(px) && px > 0 && typeof fx === 'number' && Number.isFinite(fx) && fx > 0 && Number.isFinite(px * fx)) {
         const vnd = Math.round(px * fx);
-        const idx = findRow_(sh, sc, 'symbol', r.symbol);
-        if (idx > 0) {
-          sh.getRange(idx, colOf('price')).setNumberFormat('0.########').setValue(vnd);
-          sh.getRange(idx, colOf('updated')).setNumberFormat('@').setValue(today);
-          sh.getRange(idx, colOf('fxNow')).setNumberFormat('0.########').setValue(fx === 1 ? '' : fx);
-          updated++;
-          results.push({ symbol: r.symbol, ok: true, price: vnd });
-        }
+        const idx = hit.row;
+        sh.getRange(idx, colOf('price')).setNumberFormat('0.########');
+        sh.getRange(idx, colOf('updated')).setNumberFormat('@');
+        sh.getRange(idx, colOf('price'), 1, 2).setValues([[vnd, today]]);
+        sh.getRange(idx, colOf('fxNow')).setNumberFormat('0.########').setValue(fx === 1 ? '' : fx);
+        updated++;
+        results.push({ symbol: r.symbol, ok: true, price: vnd });
       } else {
         const why = (typeof px !== 'number' || !(px > 0)) ? 'giá: ' + String(px === '' ? '(trống)' : px) : 'tỷ giá ' + String(r.fx) + '/VND: ' + String(fx === '' ? '(trống)' : fx);
         results.push({ symbol: r.symbol, ok: false, error: 'Google Finance không trả về giá cho "' + r.auto + '" (' + why + ')' });
