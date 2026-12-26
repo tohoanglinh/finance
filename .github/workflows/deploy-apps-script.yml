@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install clasp
-        run: npm install --global --no-audit --no-fund @google/clasp@3.5.0
+        run: npm install --global --no-audit --no-fund @google/clasp@3.4.1
       - name: Verify or deploy
         env:
           GAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID }}

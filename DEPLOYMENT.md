@@ -13,7 +13,7 @@ No Google credentials or IDs belong in GitHub source code or chat.
    Back up the spreadsheet and any unpublished editor changes privately.
 2. Enable the Apps Script API at https://script.google.com/home/usersettings.
 3. Install Node.js 22 or newer and run
-   `npm install -g @google/clasp@3.5.0` locally.
+   `npm install -g @google/clasp@3.4.1` locally.
 4. In Google Cloud Console create a separate OAuth client project: enable the
    Google Apps Script API, configure the OAuth consent screen, and create a
    Desktop application OAuth client. Download its JSON outside the repository.
