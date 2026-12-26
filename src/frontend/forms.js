@@ -181,7 +181,7 @@ function openForm(ent, key, preset){
 function reportRefresh(r){
   var fail = (r.results || []).filter(function(x){ return !x.ok; });
   if (r.updated) ok('Đã cập nhật giá tự động ' + r.updated + ' mã');
-  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Đang dùng giá nhập thủ công / giá giao dịch gần nhất.', 'warn');
+  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Giá hiện có được giữ nguyên.', 'warn');
   if (r.busy) { toast('Đang cập nhật giá tự động. Hãy thử lại sau vài giây.', 'info'); return; }
   if (!r.updated && !fail.length) toast('Chưa thiết lập nguồn giá tự động cho mã nào. Bấm "Sửa giá" hoặc "Giá tự động" ở dòng tài sản để thiết lập.', 'info');
 }

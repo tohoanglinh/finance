@@ -423,8 +423,14 @@ function call(action, payload){
       .withFailureHandler(function(e){ fin(rej, e); }).api(action, payload || {});
   });
 }
+var LOAD_SEQ = 0;
 function load(){
-  return call('bootstrap').then(function(d){ S = d; renderAll(); }).catch(function(e){
+  var seq = ++LOAD_SEQ;
+  return call('bootstrap').then(function(d){
+    if (seq !== LOAD_SEQ) return;
+    S = d; renderAll();
+  }).catch(function(e){
+    if (seq !== LOAD_SEQ) return;
     bad('Lỗi tải dữ liệu: ' + e.message);
     var b = document.querySelector('#t-dash .boot');
     if (b) b.innerHTML = '<div class="neg">Không tải được dữ liệu.</div><div class="sub">' + esc(e.message) + '</div><button class="btn" onclick="location.reload()">Tải lại</button>';
@@ -658,7 +664,7 @@ function openForm(ent, key, preset){
 function reportRefresh(r){
   var fail = (r.results || []).filter(function(x){ return !x.ok; });
   if (r.updated) ok('Đã cập nhật giá tự động ' + r.updated + ' mã');
-  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Đang dùng giá nhập thủ công / giá giao dịch gần nhất.', 'warn');
+  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Giá hiện có được giữ nguyên.', 'warn');
   if (r.busy) { toast('Đang cập nhật giá tự động. Hãy thử lại sau vài giây.', 'info'); return; }
   if (!r.updated && !fail.length) toast('Chưa thiết lập nguồn giá tự động cho mã nào. Bấm "Sửa giá" hoặc "Giá tự động" ở dòng tài sản để thiết lập.', 'info');
 }

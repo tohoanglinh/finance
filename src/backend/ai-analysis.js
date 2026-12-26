@@ -99,14 +99,18 @@ function aiSummaryBuild_() {
 const AI_SUM_KEY = 'AI_SUMMARY_V2';
 /** Tóm tắt dùng chung cho phân tích và chat: nhớ 5 phút, tự xóa ngay khi có thay đổi dữ liệu (xem api) để khỏi tính lại mỗi tin nhắn */
 function aiSummary_() {
-  const cache = CacheService.getScriptCache();
-  try {
-    const hit = cache.get(AI_SUM_KEY);
-    if (hit) { const o = JSON.parse(hit); if (o && o.ngay === today_()) return o; }
-  } catch (e) { /* cache hỏng: tính lại */ }
-  const s = aiSummaryBuild_();
-  try { cache.put(AI_SUM_KEY, JSON.stringify(s), 300); } catch (e) { /* quá lớn hoặc lỗi cache: bỏ qua */ }
-  return s;
+  // Đọc/ghi cache trong cùng khóa với thao tác ghi dữ liệu; không giữ khóa khi gọi AI.
+  return withLock_(function () {
+    let cache = null;
+    try {
+      cache = CacheService.getScriptCache();
+      const hit = cache.get(AI_SUM_KEY);
+      if (hit) { const o = JSON.parse(hit); if (o && o.ngay === today_()) return o; }
+    } catch (e) { /* cache hỏng: tính lại */ }
+    const s = aiSummaryBuild_();
+    try { if (cache) cache.put(AI_SUM_KEY, JSON.stringify(s), 300); } catch (e) {}
+    return s;
+  }, true);
 }
 
 function aiCall_(cfg, system, user, opts) {

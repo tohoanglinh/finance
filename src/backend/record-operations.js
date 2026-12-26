@@ -38,17 +38,33 @@ function saveSalaryRange_(rec, endMonth) {
   validate_('salary', rec);
   const months = monthsBetween_(rec.month, endMonth);
   if (months.length > 120) throw new Error('Tối đa 120 tháng mỗi lần');
-  const existing = {};
-  readAll_('salary').forEach(function (r) { existing[r.month] = true; });
-  let created = 0, updated = 0;
-  months.forEach(function (mo) {
-    const r = JSON.parse(JSON.stringify(rec));
-    delete r.id;
-    r.month = mo;
-    if (existing[mo]) updated++; else created++;
-    save_('salary', r);
+  return withLock_(function () {
+    const sh = ss_().getSheetByName(SCHEMA.salary.sheet);
+    const last = sh.getLastRow(), rows = readRows_('salary', sh, last);
+    const byMonth = new Map(), byId = new Map();
+    rows.forEach(function (x) {
+      if (!byMonth.has(x.record.month)) byMonth.set(x.record.month, x);
+      const id = String(x.record.id).toUpperCase();
+      if (!byId.has(id)) byId.set(id, x);
+    });
+    let next = last + 1, max = maxId_('salary', rows), created = 0, updated = 0;
+    const writes = months.map(function (mo) {
+      const r = JSON.parse(JSON.stringify(rec));
+      const old = byMonth.get(mo);
+      r.month = mo;
+      if (old) updated++; else created++;
+      // Giữ ID cũ và cách xử lý ID trống như save_.
+      r.id = old && old.record.id ? old.record.id : idFmt_(ID_PREFIX.salary, ++max);
+      const hit = byId.get(String(r.id).toUpperCase());
+      if (old && old.record.id && hit && hit.row !== old.row) throw new Error('Có ID lương trùng lặp. Hãy kiểm tra bảng Lương trước khi lưu nhiều tháng.');
+      validate_('salary', r);
+      return { row: hit ? hit.row : next++, record: r };
+    });
+    // ID trùng ở dữ liệu cũ có thể làm hai tháng trỏ cùng một hàng; không ghi đè mơ hồ.
+    if (new Set(writes.map(function (w) { return w.row; })).size !== writes.length) throw new Error('Có ID lương trùng lặp. Hãy kiểm tra bảng Lương trước khi lưu nhiều tháng.');
+    writeRows_('salary', sh, writes);
+    return { created: created, updated: updated, total: months.length };
   });
-  return { created: created, updated: updated, total: months.length };
 }
 
 /**
@@ -63,35 +79,43 @@ function savePeriodBatch_(p) {
     if (!validMonth_(to)) throw new Error('Tháng kết thúc không hợp lệ (yyyy-MM), hoặc để trống nếu không giới hạn');
     if (to < from) throw new Error('Tháng kết thúc phải sau hoặc bằng tháng bắt đầu');
   }
-  const known = DEFAULT_CONFIG.map(function (d) { return d[0]; });
-  const base = cfgForMonth_(from);          // giá trị đang hiệu lực tại tháng bắt đầu
-  const vals = (p && p.values) || {};
-  const sameVal = function (k, a, b) {
-    a = String(a === null || a === undefined ? '' : a).trim();
-    b = String(b === null || b === undefined ? '' : b).trim();
-    if (a === b) return true;
-    if (TEXT_KEYS.indexOf(k) >= 0) return false;
-    return a !== '' && b !== '' && !isNaN(Number(a)) && !isNaN(Number(b)) && Number(a) === Number(b);
-  };
-  const changes = [];
-  known.forEach(function (k) {
-    if (vals[k] === undefined || vals[k] === null) return;
-    const v = String(vals[k]).trim();
-    if (v === '') return;
-    checkConfigValue_(k, v);
-    if (!sameVal(k, v, base[k])) changes.push({ key: k, value: v });
+  return withLock_(function () {
+    const known = DEFAULT_CONFIG.map(function (d) { return d[0]; });
+    const sh = ss_().getSheetByName(SCHEMA.period.sheet);
+    const last = sh.getLastRow(), rows = readRows_('period', sh, last);
+    const base = cfgFor_(getConfig_(), rows.map(function (r) { return r.record; }), from);          // giá trị đang hiệu lực tại tháng bắt đầu
+    const vals = (p && p.values) || {};
+    const sameVal = function (k, a, b) {
+      a = String(a === null || a === undefined ? '' : a).trim();
+      b = String(b === null || b === undefined ? '' : b).trim();
+      if (a === b) return true;
+      if (TEXT_KEYS.indexOf(k) >= 0) return false;
+      return a !== '' && b !== '' && !isNaN(Number(a)) && !isNaN(Number(b)) && Number(a) === Number(b);
+    };
+    const changes = [];
+    known.forEach(function (k) {
+      if (vals[k] === undefined || vals[k] === null) return;
+      const v = String(vals[k]).trim();
+      if (v === '') return;
+      checkConfigValue_(k, v);
+      if (!sameVal(k, v, base[k])) changes.push({ key: k, value: v });
+    });
+    if (!changes.length) throw new Error('Chưa có tham số nào khác với giá trị đang áp dụng tại tháng ' + from + '. Hãy sửa ít nhất một ô.');
+    // Vùng lương tối thiểu phải nằm trong danh sách regionMin sau khi áp dụng các thay đổi
+    const merged = {};
+    Object.keys(base).forEach(function (k) { merged[k] = base[k]; });
+    changes.forEach(function (c) { merged[c.key] = c.value; });
+    const rm = {};
+    String(merged.regionMin).split(',').forEach(function (x) { rm[x.split(':')[0].trim()] = true; });
+    if (!rm[String(merged.region).trim()]) throw new Error('Vùng lương tối thiểu "' + merged.region + '" không có trong danh sách regionMin');
+    let max = maxId_('period', rows);
+    const writes = changes.map(function (c, i) {
+      const r = { id: idFmt_(ID_PREFIX.period, ++max), from: from, to: to, key: c.key, value: c.value, note: String((p && p.note) || '').trim() };
+      validate_('period', r);
+      return { row: last + 1 + i, record: r };
+    });
+    writeRows_('period', sh, writes);
+    return { created: changes.length, keys: changes.map(function (c) { return c.key; }) };
   });
-  if (!changes.length) throw new Error('Chưa có tham số nào khác với giá trị đang áp dụng tại tháng ' + from + '. Hãy sửa ít nhất một ô.');
-  // Vùng lương tối thiểu phải nằm trong danh sách regionMin sau khi áp dụng các thay đổi
-  const merged = {};
-  Object.keys(base).forEach(function (k) { merged[k] = base[k]; });
-  changes.forEach(function (c) { merged[c.key] = c.value; });
-  const rm = {};
-  String(merged.regionMin).split(',').forEach(function (x) { rm[x.split(':')[0].trim()] = true; });
-  if (!rm[String(merged.region).trim()]) throw new Error('Vùng lương tối thiểu "' + merged.region + '" không có trong danh sách regionMin');
-  changes.forEach(function (c) {
-    save_('period', { from: from, to: to, key: c.key, value: c.value, note: String((p && p.note) || '').trim() });
-  });
-  return { created: changes.length, keys: changes.map(function (c) { return c.key; }) };
 }
 

@@ -1,0 +1,143 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const root=path.resolve(__dirname,'..');
+const code=fs.readFileSync(path.join(root,'Code.gs'),'utf8');
+function fixture(){
+  const trace=[], cache=new Map(), sheets={};
+  let locked=false;
+  const lock={tryLock(){assert.equal(locked,false,'no nested locks');locked=true;trace.push('lock');return true;},
+    releaseLock(){assert.equal(locked,true);trace.push('release');locked=false;}};
+  const scriptCache={get:k=>cache.get(k),put:(k,v)=>cache.set(k,v),remove:k=>{trace.push('invalidate');cache.delete(k);}};
+  const ss={getSheetByName:n=>sheets[n],getSpreadsheetTimeZone:()=>{trace.push('timezone');return 'Asia/Ho_Chi_Minh';}};
+  const c=vm.createContext({SpreadsheetApp:{flush(){trace.push('flush');}},LockService:{getScriptLock:()=>lock},
+    CacheService:{getScriptCache:()=>scriptCache},Utilities:{sleep(){},formatDate(){return '2026-12-26';}}});
+  vm.runInContext(code,c); c.ss_=()=>ss;c.today_=()=> '2026-12-26';
+  function sheet(name,data,capacity=1000){
+    const stats={reads:0,writes:0,formats:0}, rows=data.map(r=>r.slice());
+    const sh={rows,stats,getLastRow:()=>rows.length,getMaxRows:()=>capacity,insertRowsAfter(n,count){assert.equal(n,capacity);capacity+=count;},
+      getRange(row,col,height=1,width=1){
+        assert.ok(row>=1&&col>=1&&row+height-1<=capacity);
+        const range={
+          getValues(){stats.reads++;return Array.from({length:height},(_,i)=>Array.from({length:width},(_,j)=>rows[row+i-1]?.[col+j-1]??''));},
+          setValues(values){assert.equal(locked,true,'writes must be locked');stats.writes++;for(let i=0;i<height;i++){const r=rows[row+i-1]||(rows[row+i-1]=[]);for(let j=0;j<width;j++)r[col+j-1]=values[i][j];}return range;},
+          setValue(v){return range.setValues([[v]]);},setNumberFormat(){stats.formats++;return range;}
+        };return range;
+      }};
+    sheets[name]=sh;return sh;
+  }
+  const columns=ent=>vm.runInContext('SCHEMA.'+ent+'.cols.map(c=>c[0])',c);
+  const row=(ent,rec)=>Array.from(columns(ent),k=>rec[k]??'');
+  return {c,trace,cache,sheets,sheet,row,ss};
+}
+const normalize=x=>JSON.parse(JSON.stringify(x));
+test('120-month salary range uses one read and one contiguous write, grows sheet and keeps IDs',()=>{
+  const {c,sheet,row,trace}=fixture();
+  const sh=sheet('Luong',[['header'],row('salary',{id:'LG-005',month:'2026-01',base:50})],2);
+  const result=c.saveSalaryRange_({month:'2026-01',base:40000000,bonus:0},'2035-12');
+  assert.deepEqual(normalize(result),{created:119,updated:1,total:120});
+  assert.equal(sh.stats.reads,1);assert.equal(sh.stats.writes,1);
+  assert.equal(sh.rows[1][0],'LG-005');assert.equal(sh.rows[120][0],'LG-124');
+  assert.equal(sh.rows[120][1],'2035-12');
+  assert.deepEqual(trace,['lock','flush','invalidate','release']);
+});
+test('salary batch preserves unrelated rows, extra columns, gaps and case-insensitive IDs',()=>{
+  const {c,sheet,row}=fixture();
+  const untouched=row('salary',{id:'lg-009',month:'2025-01',base:99}).concat(['custom']);
+  const existing=row('salary',{id:'legacy',month:'2026-02',base:5}).concat(['extra']);
+  const sh=sheet('Luong',[['header'],untouched,[],existing]);
+  const result=c.saveSalaryRange_({month:'2026-01',base:100},'2026-03');
+  assert.deepEqual(normalize(result),{created:2,updated:1,total:3});
+  assert.deepEqual(sh.rows[1],untouched);assert.deepEqual(sh.rows[2],[]);
+  assert.equal(sh.rows[3][0],'legacy');assert.equal(sh.rows[3][10],'extra');
+  assert.equal(sh.rows[4][0],'LG-010');assert.equal(sh.rows[5][0],'LG-011');
+  assert.equal(sh.stats.reads,1);assert.equal(sh.stats.writes,1); // three adjacent targeted rows
+});
+test('ambiguous salary IDs and invalid ranges do not write any data',()=>{
+  const {c,sheet,row}=fixture();
+  const sh=sheet('Luong',[['header'],row('salary',{id:'LG-001',month:'2026-01'}),row('salary',{id:'LG-001',month:'2026-02'})]);
+  assert.throws(()=>c.saveSalaryRange_({month:'2026-02',base:1},'2026-03'),/ID lương trùng/);
+  assert.throws(()=>c.saveSalaryRange_({month:'2026-01',base:-1},'2026-02'));
+  assert.equal(sh.stats.writes,0);
+});
+test('period batch checks every value before appending, writes new parameters together',()=>{
+  const {c,sheet,row}=fixture();
+  const sh=sheet('GiaiDoan',[['header'],row('period',{id:'AD-007',from:'2026-01',key:'bhxhRate',value:'8'})]);
+  c.getConfig_=()=>vm.runInContext('Object.fromEntries(DEFAULT_CONFIG.map(d=>[d[0],d[1]]))',c);
+  assert.throws(()=>c.savePeriodBatch_({from:'2026-12',values:{bhxhRate:'9',bhytRate:'200'}}));
+  assert.equal(sh.stats.writes,0);
+  const result=c.savePeriodBatch_({from:'2026-12',to:'2027-06',values:{bhxhRate:'9',bhytRate:'2',bhtnRate:'1'}});
+  assert.deepEqual(normalize(result),{created:2,keys:['bhxhRate','bhytRate']});
+  assert.equal(sh.stats.writes,1);
+  assert.deepEqual(sh.rows.slice(2).map(r=>[r[0],r[1],r[2],r[3],r[5]]),
+    [['AD-008','2026-12','bhxhRate','9','2027-06'],['AD-009','2026-12','bhytRate','2','2027-06']]);
+});
+test('schema initialization reuses cache and flushes before unlocking; cache failures fall back',()=>{
+  const {c,trace}=fixture(); let setups=0;c.setup_=()=>setups++;
+  c.ensureSetup_(false);c.ensureSetup_(false);
+  assert.equal(setups,1);assert.equal(trace.at(-1),'release');assert.ok(trace.includes('flush'));
+  c.CacheService.getScriptCache=()=>{throw new Error('unavailable');};
+  c.ensureSetup_(false);assert.equal(setups,2);
+});
+test('API never replays mutations on ambiguous failure; read-only recovery remains available',()=>{
+  const {c}=fixture();let saves=0,boots=0,setups=0;c.ensureSetup_=()=>setups++;
+  c.save_=()=>{saves++;throw new TypeError("Cannot read properties of null (reading 'getRange')");};
+  c.bootstrap_=()=>{if(++boots===1)throw new TypeError("Cannot read properties of null (reading 'getLastRow')");return {};};
+  assert.equal(c.api('save',{entity:'salary',record:{}}).ok,false);assert.equal(saves,1);
+  assert.equal(c.api('bootstrap',{}).ok,true);assert.equal(boots,2);assert.equal(setups,4);
+});
+test('price refresh skips edits and deletions during formula evaluation, updates unchanged price',()=>{
+  const {c,sheet,row,sheets}=fixture();
+  const rec=symbol=>({symbol,price:100,updated:'2026-12-25',auto:'NASDAQ:'+symbol,fx:'USD',fxNow:24000});
+  const sh=sheet('GiaHienTai',[['header'],row('price',rec('A')),row('price',rec('B')),row('price',rec('C'))]);
+  const noOp={setNumberFormat(){return this;},setValues(){return this;},setFormulas(){return this;},
+    setFontWeight(){return this;},setBackground(){return this;},getValues(){return [[2,25000],[3,25000],[4,25000]];}};
+  sheets.GiaTuDong={isSheetHidden:()=>false,clear(){},getRange:()=>noOp};
+  c.Utilities.sleep=()=>{sh.rows[1][1]=12345;sh.rows.splice(2,1);}; // A manually updated, B deleted, C reindexed
+  const result=c.refreshPricesRun_();
+  assert.equal(result.updated,1);assert.equal(result.results.filter(x=>!x.ok).length,2);
+  assert.equal(sh.rows[1][1],12345);assert.equal(sh.rows[2][0],'C');assert.equal(sh.rows[2][1],100000);
+  assert.equal(sh.stats.reads,2);assert.equal(sh.stats.writes,2);
+});
+test('AI summary caching is serialized with changes and invalidates before unlock',()=>{
+  const {c,trace}=fixture();let builds=0;c.aiSummaryBuild_=()=>({ngay:'2026-12-26',version:++builds});
+  assert.equal(c.aiSummary_().version,1);assert.equal(c.aiSummary_().version,1);
+  c.withLock_(()=>{});assert.equal(c.aiSummary_().version,2);
+  assert.deepEqual(trace.slice(0,4),['lock','release','lock','release']);
+  assert.ok(trace.indexOf('invalidate')<trace.lastIndexOf('release'));
+});
+test('browser ignores an older bootstrap response that arrives after the newer one',async()=>{
+  const src=fs.readFileSync(path.join(root,'src/frontend/core.js'),'utf8');
+  const c=vm.createContext({});vm.runInContext(src,c);
+  const requests=[];let renders=0;
+  c.call=()=>new Promise(resolve=>requests.push(resolve));c.renderAll=()=>renders++;
+  const old=c.load(), fresh=c.load();
+  requests[1]({version:2});await fresh;
+  requests[0]({version:1});await old;
+  assert.equal(c.S.version,2);assert.equal(renders,1);
+});
+test('bootstrap reads period configuration once and reuses it for salary projections',()=>{
+  const {c}=fixture();const reads={};
+  c.getConfig_=()=>vm.runInContext('Object.fromEntries(DEFAULT_CONFIG.map(d=>[d[0],d[1]]))',c);
+  c.readAll_=ent=>{reads[ent]=(reads[ent]||0)+1;return ent==='salary'?[{id:'LG-001',month:'2026-12',base:10000000}]:[];};
+  c.aiReady_=()=>false;
+  const b=c.bootstrap_();
+  assert.equal(reads.period,1);assert.equal(b.salary.length,1);
+  assert.ok(b.dashboard.incoming.events.some(x=>x.kind==='salary'&&x.estimated));
+});
+test('background refresh rechecks cooldown inside its lock',()=>{
+  const {c}=fixture();let timestamp='',writes=0,released=0;
+  c.PropertiesService={getScriptProperties:()=>({getProperty:()=>timestamp,setProperty(k,v){writes++;timestamp=v;}})};
+  c.LockService.getUserLock=()=>({tryLock(){timestamp=String(Date.now());return true;},releaseLock(){released++;}});
+  c.refreshPricesRun_=()=>{throw new Error('must not reach refresh');};
+  assert.equal(c.refreshPrices_(null,true).skipped,true);
+  assert.equal(writes,0);assert.equal(released,1);
+});
+test('timezone is resolved once per Apps Script execution',()=>{
+  const {c,trace}=fixture();
+  assert.equal(c.tz_(),'Asia/Ho_Chi_Minh');assert.equal(c.tz_(),'Asia/Ho_Chi_Minh');
+  assert.equal(trace.filter(x=>x==='timezone').length,1);
+});
