@@ -1,0 +1,6 @@
+# Never commit local Apps Script configuration or OAuth secrets
+.clasp.json
+.clasprc.json
+client_secret*.json
+credentials.json
+node_modules/
