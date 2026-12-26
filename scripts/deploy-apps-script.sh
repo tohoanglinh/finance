@@ -3,11 +3,16 @@ set -euo pipefail
 umask 077
 
 : "${GAS_SCRIPT_ID:?Missing GAS_SCRIPT_ID}"
-: "${GAS_DEPLOYMENT_ID:?Missing GAS_DEPLOYMENT_ID}"
 : "${CLASP_CREDENTIALS:?Missing CLASP_CREDENTIALS}"
 : "${DEPLOY_MODE:?Missing DEPLOY_MODE}"
 [[ "$DEPLOY_MODE" == verify || "$DEPLOY_MODE" == deploy ]] || exit 1
-[[ "$GAS_SCRIPT_ID" =~ ^[A-Za-z0-9_-]+$ && "$GAS_DEPLOYMENT_ID" =~ ^[A-Za-z0-9_-]+$ ]] || {
+DEPLOY_TARGET="${DEPLOY_TARGET:-head}"
+[[ "$DEPLOY_TARGET" == head || "$DEPLOY_TARGET" == versioned ]] || exit 1
+if [[ "$DEPLOY_TARGET" == versioned ]]; then
+  : "${GAS_DEPLOYMENT_ID:?Missing GAS_DEPLOYMENT_ID for versioned deployment}"
+  [[ "$GAS_DEPLOYMENT_ID" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "Invalid deployment ID format."; exit 1; }
+fi
+[[ "$GAS_SCRIPT_ID" =~ ^[A-Za-z0-9_-]+$ ]] || {
   echo 'Invalid script or deployment ID format.'; exit 1;
 }
 
@@ -61,12 +66,31 @@ PY
 }
 
 cd "$work/desired"
-old_version="$(get_version)"
-echo "Existing deployment version: $old_version"
+if [[ "$DEPLOY_TARGET" == versioned ]]; then
+  old_version="$(get_version)"
+  echo "Existing deployment version: $old_version"
+fi
 cd "$work/head"
 clasp_safe 'read current project' clone-script "$GAS_SCRIPT_ID"
-cd "$work/live"
-clasp_safe 'read deployed version' clone-script "$GAS_SCRIPT_ID" "$old_version"
+if [[ "$DEPLOY_TARGET" == versioned ]]; then
+  cd "$work/live"
+  clasp_safe 'read deployed version' clone-script "$GAS_SCRIPT_ID" "$old_version"
+else
+  # With no published version as baseline, only overwrite HEAD if it equals
+  # the desired source or a known previous GitHub commit. Fail closed otherwise.
+  baseline="${HEAD_BASELINE:-}"
+  if [[ -n "$baseline" ]]; then
+    [[ "$baseline" =~ ^[0-9a-fA-F]{40}$ ]] &&
+      git -C "$repo" merge-base --is-ancestor "$baseline" HEAD || {
+        echo 'Baseline must be a full ancestor GitHub commit SHA.'; exit 1;
+      }
+    for file in Code.gs Index.html appsscript.json; do
+      git -C "$repo" show "$baseline:$file" > "$work/live/$file"
+    done
+  else
+    cp "$work/desired/"{Code.gs,Index.html,appsscript.json} "$work/live/"
+  fi
+fi
 
 # Clasp pulls .gs files as .js. Compare logical names, normalizing line endings,
 # trailing newlines, and manifest JSON key ordering; never print source or IDs.
@@ -85,7 +109,7 @@ def snapshot(root):
         value = p.read_text(encoding="utf-8").rstrip("\n")
         result[key] = json.loads(value) if key == "appsscript.json" else value
     return result
-mode, target, head_dir, live_dir = sys.argv[1:]
+mode, kind, target, head_dir, live_dir = sys.argv[1:]
 desired, head, live = map(snapshot, (target, head_dir, live_dir))
 expected = {"Code.gs", "Index.html", "appsscript.json"}
 if any(set(s) != expected for s in (desired, head, live)):
@@ -93,24 +117,26 @@ if any(set(s) != expected for s in (desired, head, live)):
 if any(s["appsscript.json"] != desired["appsscript.json"] for s in (head, live)):
     sys.exit("Manifest differs: reconcile permissions/settings manually before deployment.")
 if head != live and head != desired:
-    sys.exit("Unpublished remote edits detected. Back up and reconcile the Apps Script editor before deployment.")
+    sys.exit("Remote HEAD differs from the safe baseline and GitHub. Back up and reconcile editor changes before deployment.")
+if kind == "head" and mode != "post":
+    live = head
 if mode == "verify":
-    print("Read-only checks passed. Repository matches live version: " + ("yes" if desired == live else "no"))
+    print("Read-only checks passed. Repository matches " + ("remote HEAD" if kind == "head" else "live version") + ": " + ("yes" if desired == live else "no"))
 elif mode == "post" and (desired != head or desired != live):
     sys.exit("Post-deployment content does not match GitHub.")
 elif mode == "compare":
     print("yes" if desired == live else "no")
 PY
-python3 "$work/compare.py" "$DEPLOY_MODE" "$work/desired" "$work/head" "$work/live"
+python3 "$work/compare.py" "$DEPLOY_MODE" "$DEPLOY_TARGET" "$work/desired" "$work/head" "$work/live"
 if [[ "$DEPLOY_MODE" == verify ]]; then
   echo 'Verification completed without changing Apps Script.'
   exit 0
 fi
 
 # An identical deployed version needs no new version. Check head consistency too.
-same="$(python3 "$work/compare.py" compare "$work/desired" "$work/head" "$work/live")"
+same="$(python3 "$work/compare.py" compare "$DEPLOY_TARGET" "$work/desired" "$work/head" "$work/live")"
 if [[ "$same" == yes ]]; then
-  echo 'Existing deployment already matches GitHub; no version created.'
+  echo 'Target already matches GitHub; no upload or version created.'
   exit 0
 fi
 
@@ -119,7 +145,11 @@ clasp_safe 'push project source' push --force
 cd "$work/check"
 clasp_safe 'verify uploaded source' clone-script "$GAS_SCRIPT_ID"
 # Both arguments intentionally use the fresh HEAD to ensure push completed.
-python3 "$work/compare.py" post "$work/desired" "$work/check" "$work/check"
+python3 "$work/compare.py" post "$DEPLOY_TARGET" "$work/desired" "$work/check" "$work/check"
+if [[ "$DEPLOY_TARGET" == head ]]; then
+  echo "Verified HEAD upload: source matches GitHub; existing /dev URL is unchanged."
+  exit 0
+fi
 cd "$work/desired"
 # Check that no other operator changed the live deployment during the push.
 [[ "$(get_version)" == "$old_version" ]] || { echo 'Deployment changed concurrently; stopping.'; exit 1; }
@@ -129,5 +159,5 @@ new_version="$(get_version)"
 mkdir "$work/new-live"
 cd "$work/new-live"
 clasp_safe 'verify deployed source' clone-script "$GAS_SCRIPT_ID" "$new_version"
-python3 "$work/compare.py" post "$work/desired" "$work/check" "$work/new-live"
+python3 "$work/compare.py" post "$DEPLOY_TARGET" "$work/desired" "$work/check" "$work/new-live"
 echo "Verified existing deployment: version $old_version -> $new_version; deployed files match GitHub."
