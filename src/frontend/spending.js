@@ -58,12 +58,12 @@ function runwayCard(){
   var dl = S.savings.filter(function(s){ return s.type === 'DEMAND' && s.status !== 'closed'; });
   var E = expSummary(dl), cur = S.today.slice(0, 7), T = monthTotals(cur), h = '';
   if (E.monthly > 0)
-    h += '<div class="card span2"><h3>Tiền không kỳ hạn đủ chi trả</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng chi tiêu</div>' +
+    h += '<div class="card"><h3>Tiền không kỳ hạn đủ chi trả</h3><div class="big ' + E.tone + '">' + num(E.months, 1) + ' tháng chi tiêu</div>' +
       '<div class="sub">Số dư ' + vnd(E.bal) + ' ÷ ' + vnd(E.monthly) + '/tháng, ' + expBasisText(E) + '. Mốc an toàn của bạn là ' + EXP_TARGET_MONTHS + ' tháng.</div></div>';
   if (T.budget > 0){
     var over = T.rows.filter(function(r){ return r.budget > 0 && r.actual != null && r.actual > r.budget; });
     var p = T.budget > 0 ? T.actual / T.budget * 100 : 0;
-    h += '<div class="card span2"><h3>Chi tiêu tháng ' + esc(cur) + '</h3><div class="big" style="font-size:22px">' + vnd(T.actual) + ' <span class="sub">/ ' + vnd(T.budget) + ' ngân sách</span></div>' +
+    h += '<div class="card"><h3>Chi tiêu tháng ' + esc(cur) + '</h3><div class="big" style="font-size:22px">' + vnd(T.actual) + ' <span class="sub">/ ' + vnd(T.budget) + ' ngân sách</span></div>' +
       '<div class="pbar" role="img" aria-label="Đã dùng ' + p.toFixed(0) + '% ngân sách"><i style="width:' + Math.min(100, p) + '%;background:' + spColor(p) + '"></i></div>' +
       '<div class="sub">' + (T.any ? spLabel(p) + ' · ' + p.toFixed(0) + '% ngân sách' : 'Chưa nhập thực chi tháng này') +
       (over.length ? ' · <span class="neg">Vượt: ' + over.map(function(r){ return esc(r.name); }).join(', ') + '</span>' : '') + '</div></div>';

@@ -10,19 +10,21 @@
 </style>
 </head>
 <body>
-<header><div class="bar">
-  <h1>💰 Tài chính cá nhân</h1>
-  <nav id="nav">
-    <button data-t="dash" class="on">Tổng quan</button>
-    <button data-t="sav">Tiết kiệm</button>
-    <button data-t="inv">Đầu tư</button>
-    <button data-t="spend">Chi tiêu</button>
-    <button data-t="sal">Lương &amp; Thuế</button>
-    <button data-t="ai">✨ AI</button>
-    <button data-t="cfg">Cài đặt</button>
+<div class="app-shell">
+<header class="app-header"><div class="bar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">₫</span><h1>Tài chính cá nhân</h1></div>
+  <nav id="nav" aria-label="Điều hướng chính">
+    <button type="button" data-t="dash" class="on" aria-current="page">Tổng quan</button>
+    <button type="button" data-t="sav">Tiết kiệm</button>
+    <button type="button" data-t="inv">Đầu tư</button>
+    <button type="button" data-t="spend">Chi tiêu</button>
+    <button type="button" data-t="sal">Lương &amp; Thuế</button>
+    <button type="button" data-t="ai">AI</button>
+    <button type="button" data-t="cfg">Cài đặt</button>
   </nav>
 </div></header>
-<main>
+<main id="mainContent">
+  <div class="page-heading"><h2 id="pageTitle" aria-live="polite">Tổng quan</h2><span id="pageDate" class="page-date"></span></div>
   <section id="t-dash" class="tab on"><div class="boot" role="status" aria-live="polite"><div class="ring"></div><div>Đang tải dữ liệu<span class="dots"></span></div><div class="sub">Lần mở đầu có thể mất vài giây</div></div></section>
   <section id="t-sav" class="tab"></section>
   <section id="t-inv" class="tab"></section>
@@ -31,9 +33,10 @@
   <section id="t-ai" class="tab"></section>
   <section id="t-cfg" class="tab"></section>
 </main>
-<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
-<dialog id="cdlg"><div class="dlg"><h2 id="cTitle">Xác nhận</h2><p id="cMsg"></p><div class="acts"><button type="button" class="btn ghost" id="cNo">Hủy</button><button type="button" class="btn danger" id="cYes">Xóa</button></div></div></dialog>
-<div id="toasts" popover="manual"></div>
+</div>
+<dialog id="dlg" aria-label="Biểu mẫu tài chính"><div class="dlg" id="dlgBody"></div></dialog>
+<dialog id="cdlg" aria-labelledby="cTitle" aria-describedby="cMsg"><div class="dlg"><h2 id="cTitle">Xác nhận</h2><p id="cMsg"></p><div class="acts"><button type="button" class="btn ghost" id="cNo">Hủy</button><button type="button" class="btn danger" id="cYes">Xóa</button></div></div></dialog>
+<div id="toasts" popover="manual" role="status" aria-live="polite" aria-atomic="false"></div>
 
 <script>
 <!-- FINANCE_SCRIPTS -->

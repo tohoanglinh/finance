@@ -1,0 +1,107 @@
+'use strict';
+// Optional Chromium smoke test, using only synthetic data and an in-memory
+// google.script.run stub. Run with Playwright installed locally:
+// node tests/ui-smoke.js
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { chromium } = require('playwright');
+const ROOT = path.resolve(__dirname, '..');
+const ctx = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8'), ctx);
+const data = {
+  savings: [
+    {id:'TK-001',type:'DEMAND',name:'Tài khoản thanh toán thử nghiệm',principal:180000000,rate:0.5,startDate:'2026-12-01',status:'active'},
+    {id:'TK-002',type:'TERM_END',name:'Sổ tiết kiệm dài hạn thử nghiệm',principal:300000000,rate:6.2,startDate:'2026-01-31',termMonths:12,status:'active'},
+    {id:'TK-003',type:'TERM_MONTHLY',name:'Sổ trả lãi hàng tháng',principal:160000000,rate:5.8,startDate:'2026-06-01',termMonths:18,status:'active'}
+  ],
+  tx:[{id:'DT-001',date:'2026-02-02',symbol:'DEMO',assetType:'STOCK',side:'BUY',qty:1000,price:100000,fee:20000,currency:'VND'}],
+  price:[{symbol:'DEMO',price:125000,updated:'2026-12-26'}],
+  salary:Array.from({length:12},(_,i)=>({id:'LG-'+i,month:'2026-'+String(i+1).padStart(2,'0'),base:i<6?40000000:44000000,bonus:i===11?5000000:0,dependents:1})),
+  period:[{id:'AD-001',from:'2026-07',key:'capSocial',value:'50600000'}],
+  expense:[{id:'CT-001',name:'Nhà ở',amount:12000000,status:'active',from:'2026-01'},{id:'CT-002',name:'Sinh hoạt gia đình',amount:8000000,status:'active',from:'2026-01'}],
+  spend:[{id:'TC-001',month:'2026-12',name:'Nhà ở',amount:11000000}]
+};
+ctx.readAll_ = entity => JSON.parse(JSON.stringify(data[entity] || []));
+ctx.getConfig_ = () => vm.runInContext('Object.fromEntries(DEFAULT_CONFIG.map(d=>[d[0],d[1]]))',ctx);
+ctx.today_=()=> '2026-12-26';
+ctx.aiReady_=()=>true;
+const fixture = ctx.bootstrap_();
+const mock = `<script>
+window.__calls = [];
+const demo = ${JSON.stringify(fixture)};
+window.google = {script:{run:{
+  withSuccessHandler(fn){const chain={success:fn,withFailureHandler(fail){this.failure=fail;return this},api(action,p){
+    window.__calls.push({action,p});
+    if(action==='bootstrap') this.success({ok:true,data:demo});
+    else if(action==='save' && p.entity==='spend'){
+      const record={...p.record,id:p.record.id||'TC-NEW'};
+      demo.spends=demo.spends.filter(x=>x.id!==record.id);demo.spends.push(record);
+      this.success({ok:true,data:record});
+    } else if(action==='remove'&&p.entity==='spend'){
+      demo.spends=demo.spends.filter(x=>x.id!==p.key);this.success({ok:true,data:null});
+    } else this.failure(new Error('Unexpected mock action: '+action));
+  }};return chain}
+}}};
+</script>`;
+const html = fs.readFileSync(path.join(ROOT,'Index.html'),'utf8').replace('</head>',mock+'</head>');
+const screenshots=process.env.UI_SCREENSHOTS;
+if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
+(async()=>{
+  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+  try {
+    for(const width of [360,390,768,1440]){
+      const page=await browser.newPage({viewport:{width,height:width<700?780:900},deviceScaleFactor:1,hasTouch:width<700});
+      const errors=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      await page.setContent(html);
+      await page.waitForSelector('.hero .big');
+      for(const tab of ['dash','sav','inv','spend','sal','ai','cfg']){
+        await page.locator('nav button[data-t="'+tab+'"]').click();
+        await page.waitForSelector('#t-'+tab+'.on');
+        const status=await page.evaluate(()=>{
+          const active=document.querySelector('.tab.on');
+          const button=document.querySelector('nav [aria-current="page"]');
+          const rect=button.getBoundingClientRect(), nav=document.querySelector('nav').getBoundingClientRect();
+          return {
+            width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,
+            active:active.id,label:button.textContent.trim(),title:document.getElementById('pageTitle').textContent,
+            current:document.querySelectorAll('nav [aria-current="page"]').length,
+            selectedVisible:rect.left>=nav.left-2&&rect.right<=nav.right+2,
+            tables:[...active.querySelectorAll('.scroll')].every(x=>x.tabIndex===0&&x.getAttribute('aria-label'))
+          }
+        });
+        assert.ok(status.scrollWidth<=status.width+1,`${width}px ${tab} overflows: ${JSON.stringify(status)}`);
+        assert.equal(status.active,'t-'+tab);
+        assert.equal(status.title,status.label);
+        assert.equal(status.current,1);
+        assert.ok(status.selectedVisible,`${width}px ${tab} nav clipped`);
+        assert.ok(status.tables,`${tab} missing scroll labels`);
+        if(screenshots&&[390,1440].includes(width)&&['dash','sav','spend','sal'].includes(tab))await page.screenshot({path:path.join(screenshots,tab+'-'+width+'.png'),fullPage:false});
+      }
+      await page.locator('nav button[data-t="dash"]').click();
+      await page.locator('.hero [data-go="sav"]').click();
+      assert.equal(await page.locator('#t-sav').evaluate(e=>e.classList.contains('on')),true);
+      await page.locator('#t-sav [data-act="add"][data-ent="savings"]').first().click();
+      await page.waitForSelector('#dlg[open]');
+      assert.ok(await page.locator('#f [data-k]').evaluateAll(els=>els.every(e=>e.labels&&e.labels.length)));
+      if(screenshots&&width===390)await page.screenshot({path:path.join(screenshots,'dialog-390.png')});
+      await page.locator('#fc').click();
+      await page.waitForSelector('#dlg[open]',{state:'hidden'});
+      await page.locator('nav button[data-t="spend"]').click();
+      const input=page.locator('#spBody .spamt').first();
+      await input.fill('1234567');await input.press('Tab');
+      await page.waitForFunction(()=>window.__calls.some(x=>x.action==='save'&&Number(x.p.record.amount)===1234567));
+      assert.equal(await input.inputValue(),'1234567');
+      await input.fill('2345678');await input.press('Tab');
+      await page.waitForFunction(()=>window.__calls.some(x=>x.action==='save'&&Number(x.p.record.amount)===2345678));
+      await input.fill('');await input.press('Tab');
+      await page.waitForFunction(()=>window.__calls.some(x=>x.action==='remove'));
+      assert.equal(await input.inputValue(),'');
+      assert.deepEqual(errors,[],`${width}px browser errors`);
+      console.log(width+'px: all seven tabs, navigation, form labels/cancel, spending save/edit/clear passed');
+      await page.close();
+    }
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -31,3 +31,16 @@ The deterministic build uses `src/build-layout.json` to concatenate source files
 The output is tracked to preserve compatibility with existing Apps Script projects, rollback commits and deployment safety checks. Always commit both the editable sources and generated output. CI refuses to deploy when generated files are stale. The GitHub Actions deployment stages only the three previously allowed app files, and checks the remote snapshot against the desired output or a known baseline. No direct editor changes are needed.
 
 Phase 2 deliberately preserves the existing algorithms, shared global scope, markup, styles, sheet schema and Script Properties. Future functional changes can be made within the relevant modules and covered by regression tests. Consolidating duplicated browser/server business rules or changing financial calculations is a separate behavioral change and requires additional tests.
+
+
+## Browser UI smoke test
+
+The pull-request workflow also runs a Chromium smoke test using synthetic financial data and an in-memory Apps Script API stub. It checks all seven pages at 360, 390, 768 and 1440 px, keyboard-reachable table regions, navigation, form labels and cancellation, and spending save/edit/clear. Nothing connects to Google or writes real data. For local execution with Node 22:
+
+```sh
+npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+npx playwright install chromium
+node tests/ui-smoke.js
+```
+
+Set `CHROMIUM_PATH` if using a locally installed Chromium binary, and `UI_SCREENSHOTS` to a local directory to save synthetic screenshots. Browser test tooling is a development dependency only, not included in the Apps Script application or deployment.

@@ -6,12 +6,15 @@ function demandSub(d){
 }
 function rDash(){
   var d = S.dashboard, tot = d.totalAssets || 1;
-  var colors = {DEMAND:'#60a5fa', TERM_END:'#2563eb', TERM_MONTHLY:'#1e3a8a', INV:'#16a34a'};
+  var colors = {DEMAND:'#38bdf8', TERM_END:'#2563eb', TERM_MONTHLY:'#6366f1', INV:'#14976b'};
   var parts = [['Tiết kiệm không kỳ hạn', d.savingsByType.DEMAND, colors.DEMAND], ['Tiết kiệm lãi cuối kỳ', d.savingsByType.TERM_END, colors.TERM_END],
                ['Tiết kiệm lãi hàng tháng', d.savingsByType.TERM_MONTHLY, colors.TERM_MONTHLY], ['Đầu tư', d.investValue, colors.INV]];
   var invPct = d.investCost > 0 ? d.investUnrealized / d.investCost * 100 : 0;
   var h = '<div class="dash">' +
-    '<div class="card hero span2"><h3>Tổng tài sản</h3><div class="big">' + vnd(d.totalAssets) + '</div><div class="sub">Tiết kiệm + đầu tư (giá trị hiện tại)</div></div>' +
+    '<div class="card hero"><h3>Tổng tài sản</h3><div class="big">' + vnd(d.totalAssets) + '</div><div class="sub">Tiết kiệm + đầu tư (giá trị hiện tại)</div><div class="hero-actions"><button class="btn ghost" data-go="sav">Xem tiết kiệm</button><button class="btn ghost" data-go="inv">Xem đầu tư</button></div></div>' +
+    '<div class="card allocation"><h3>Phân bổ tài sản</h3><div class="stack" role="img" aria-label="Tỷ trọng các loại tài sản">' +
+    parts.map(function(p){ return '<div style="width:' + (p[1] / tot * 100) + '%;background:' + p[2] + '" title="' + esc(p[0]) + '"></div>'; }).join('') + '</div><div class="allocation-list">' +
+    parts.map(function(p){ return '<div class="allocation-item"><span><i class="dot" style="background:' + p[2] + '"></i>' + esc(p[0]) + '</span><b>' + vnd(p[1]) + ' <span class="sub">(' + (p[1] / tot * 100).toFixed(1) + '%)</span></b></div>'; }).join('') + '</div></div>' +
     card('Tiền không kỳ hạn', vnd(d.demandBalance), demandSub(d)) +
     card('Tiết kiệm có kỳ hạn', vnd(d.termValue), 'Gốc ' + vnd(d.termPrincipal) + ' · lãi tạm tính ' + vnd(d.termValue - d.termPrincipal)) +
     runwayCard() +
@@ -19,9 +22,6 @@ function rDash(){
     '<div class="invstats"><div><div class="sub">Lãi/lỗ chưa chốt</div><div class="mid ' + cls(d.investUnrealized) + '">' + (d.investUnrealized >= 0 ? '+' : '') + vnd(d.investUnrealized) + ' <span class="sub">(' + (invPct >= 0 ? '+' : '') + pct(invPct) + ')</span></div></div>' +
     '<div><div class="sub">Lãi/lỗ đã chốt</div><div class="mid ' + cls(d.investRealized) + '">' + vnd(d.investRealized) + '</div></div></div></div></div>' +
     '</div>';
-  h += '<div class="card" style="margin-bottom:16px"><h3>Phân bổ tài sản</h3><div class="stack">' +
-    parts.map(function(p){ return '<div style="width:' + (p[1] / tot * 100) + '%;background:' + p[2] + '" title="' + esc(p[0]) + '"></div>'; }).join('') + '</div><div class="legend">' +
-    parts.map(function(p){ return '<span><i class="dot" style="background:' + p[2] + '"></i>' + esc(p[0]) + ': ' + vnd(p[1]) + ' (' + (p[1] / tot * 100).toFixed(1) + '%)</span>'; }).join('') + '</div></div>';
   h += incomingCard();
   h += '<div class="grid">';
   h += card('Lương lũy kế năm ' + S.today.slice(0,4) + ' (đến tháng ' + S.today.slice(5,7) + ')', vnd(d.ytd.net) + ' net',
