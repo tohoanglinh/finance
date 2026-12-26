@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+: "${GAS_SCRIPT_ID:?Missing GAS_SCRIPT_ID}"
+: "${GAS_DEPLOYMENT_ID:?Missing GAS_DEPLOYMENT_ID}"
+: "${CLASP_CREDENTIALS:?Missing CLASP_CREDENTIALS}"
+: "${DEPLOY_MODE:?Missing DEPLOY_MODE}"
+[[ "$DEPLOY_MODE" == verify || "$DEPLOY_MODE" == deploy ]] || exit 1
+[[ "$GAS_SCRIPT_ID" =~ ^[A-Za-z0-9_-]+$ && "$GAS_DEPLOYMENT_ID" =~ ^[A-Za-z0-9_-]+$ ]] || {
+  echo 'Invalid script or deployment ID format.'; exit 1;
+}
+
+repo="$PWD"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export HOME="$work/home"
+mkdir -p "$HOME" "$work/desired" "$work/head" "$work/live" "$work/check"
+# The login file is written only in the temporary home, never in the checkout.
+printf '%s' "$CLASP_CREDENTIALS" > "$HOME/.clasprc.json"
+unset CLASP_CREDENTIALS
+python3 - "$HOME/.clasprc.json" <<'PY'
+import json, sys
+try:
+    token = json.load(open(sys.argv[1]))["tokens"]["finance-ci"]
+    assert token["refresh_token"] and token["client_id"] and token["client_secret"]
+except (ValueError, KeyError, TypeError, AssertionError):
+    sys.exit("Invalid credentials: expected clasp 3.x finance-ci login with refresh token.")
+PY
+
+# Suppress raw clasp output/errors (may contain IDs, URLs or private data).
+clasp_safe() {
+  local label="$1"
+  shift
+  if ! clasp --user finance-ci --json "$@" > "$work/output.json" 2> "$work/error.log"; then
+    echo "::error::Clasp failed during $label. Check Google authorization, IDs and API access."
+    exit 1
+  fi
+}
+
+cp "$repo/Code.gs" "$repo/Index.html" "$repo/appsscript.json" "$work/desired/"
+node --check < "$work/desired/Code.gs"
+python3 -m json.tool "$work/desired/appsscript.json" > /dev/null
+python3 - "$work/desired/.clasp.json" <<'PY'
+import json, os, sys
+with open(sys.argv[1], "w") as f:
+    json.dump({"scriptId": os.environ["GAS_SCRIPT_ID"], "rootDir": "."}, f)
+PY
+
+# Require an existing versioned deployment belonging to this exact project.
+get_version() {
+  clasp_safe 'list deployments' list-deployments "$GAS_SCRIPT_ID"
+  python3 - "$work/output.json" <<'PY'
+import json, os, sys
+items = json.load(open(sys.argv[1]))
+matches = [x for x in items if x.get("deploymentId") == os.environ["GAS_DEPLOYMENT_ID"]]
+if len(matches) != 1 or not isinstance(matches[0].get("versionNumber"), int) or matches[0]["versionNumber"] < 1:
+    sys.exit("Target is not an existing versioned deployment of the specified project.")
+print(matches[0]["versionNumber"])
+PY
+}
+
+cd "$work/desired"
+old_version="$(get_version)"
+echo "Existing deployment version: $old_version"
+cd "$work/head"
+clasp_safe 'read current project' clone-script "$GAS_SCRIPT_ID"
+cd "$work/live"
+clasp_safe 'read deployed version' clone-script "$GAS_SCRIPT_ID" "$old_version"
+
+# Clasp pulls .gs files as .js. Compare logical names, normalizing line endings,
+# trailing newlines, and manifest JSON key ordering; never print source or IDs.
+cat > "$work/compare.py" <<'PY'
+import json, pathlib, sys
+def snapshot(root):
+    result = {}
+    for p in pathlib.Path(root).rglob("*"):
+        if not p.is_file() or p.name == ".clasp.json":
+            continue
+        key = p.relative_to(root).as_posix()
+        if p.suffix == ".js":
+            key = key[:-3] + ".gs"
+        if key in result:
+            sys.exit("Duplicate logical Apps Script filename.")
+        value = p.read_text(encoding="utf-8").rstrip("\n")
+        result[key] = json.loads(value) if key == "appsscript.json" else value
+    return result
+mode, target, head_dir, live_dir = sys.argv[1:]
+desired, head, live = map(snapshot, (target, head_dir, live_dir))
+expected = {"Code.gs", "Index.html", "appsscript.json"}
+if any(set(s) != expected for s in (desired, head, live)):
+    sys.exit("File inventory differs: refusing to overwrite remote-only or unexpected files.")
+if any(s["appsscript.json"] != desired["appsscript.json"] for s in (head, live)):
+    sys.exit("Manifest differs: reconcile permissions/settings manually before deployment.")
+if head != live and head != desired:
+    sys.exit("Unpublished remote edits detected. Back up and reconcile the Apps Script editor before deployment.")
+if mode == "verify":
+    print("Read-only checks passed. Repository matches live version: " + ("yes" if desired == live else "no"))
+elif mode == "post" and (desired != head or desired != live):
+    sys.exit("Post-deployment content does not match GitHub.")
+elif mode == "compare":
+    print("yes" if desired == live else "no")
+PY
+python3 "$work/compare.py" "$DEPLOY_MODE" "$work/desired" "$work/head" "$work/live"
+if [[ "$DEPLOY_MODE" == verify ]]; then
+  echo 'Verification completed without changing Apps Script.'
+  exit 0
+fi
+
+# An identical deployed version needs no new version. Check head consistency too.
+same="$(python3 "$work/compare.py" compare "$work/desired" "$work/head" "$work/live")"
+if [[ "$same" == yes ]]; then
+  echo 'Existing deployment already matches GitHub; no version created.'
+  exit 0
+fi
+
+cd "$work/desired"
+clasp_safe 'push project source' push --force
+cd "$work/check"
+clasp_safe 'verify uploaded source' clone-script "$GAS_SCRIPT_ID"
+# Both arguments intentionally use the fresh HEAD to ensure push completed.
+python3 "$work/compare.py" post "$work/desired" "$work/check" "$work/check"
+cd "$work/desired"
+# Check that no other operator changed the live deployment during the push.
+[[ "$(get_version)" == "$old_version" ]] || { echo 'Deployment changed concurrently; stopping.'; exit 1; }
+clasp_safe 'update existing deployment' update-deployment "$GAS_DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA:0:12}"
+new_version="$(get_version)"
+[[ "$new_version" -gt "$old_version" ]] || { echo 'Expected a newer deployment version.'; exit 1; }
+mkdir "$work/new-live"
+cd "$work/new-live"
+clasp_safe 'verify deployed source' clone-script "$GAS_SCRIPT_ID" "$new_version"
+python3 "$work/compare.py" post "$work/desired" "$work/check" "$work/new-live"
+echo "Verified existing deployment: version $old_version -> $new_version; deployed files match GitHub."

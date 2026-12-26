@@ -1,0 +1,43 @@
+name: Deploy Apps Script
+on:
+  push:
+    branches: [master]
+    paths:
+      - Code.gs
+      - Index.html
+      - appsscript.json
+      - .github/workflows/deploy-apps-script.yml
+      - scripts/deploy-apps-script.sh
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Verify without writing, or deploy the existing web app
+        type: choice
+        options: [verify, deploy]
+        default: verify
+permissions:
+  contents: read
+concurrency:
+  group: finance-apps-script-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'workflow_dispatch' || vars.GAS_AUTO_DEPLOY == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Install clasp
+        run: npm install --global --no-audit --no-fund @google/clasp@3.5.0
+      - name: Verify or deploy
+        env:
+          GAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID }}
+          GAS_DEPLOYMENT_ID: ${{ secrets.GAS_DEPLOYMENT_ID }}
+          CLASP_CREDENTIALS: ${{ secrets.CLASP_CREDENTIALS }}
+          DEPLOY_MODE: ${{ inputs.mode || 'deploy' }}
+        run: bash scripts/deploy-apps-script.sh
