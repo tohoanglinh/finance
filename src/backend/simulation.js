@@ -128,12 +128,11 @@ function simulate_(b, sc) {
   for (let k = 0; k <= N; k++) { labels.push(monthOf(k)); idx[labels[k]] = k; }
 
   const active = b.savings.filter(function (s) { return s.status !== 'closed'; });
-  const inc = upcomingIncome_(active, b.salary, today, cfg, (N + 1) * 31 + 1);
-  const periods = readAll_('period');
+  const periods = b.periods || readAll_('period');
+  const inc = upcomingIncome_(active, b.salary, today, cfg, (N + 1) * 31 + 1, periods);
   const byMonth = {};
   b.salary.forEach(function (s) { byMonth[s.month] = s; });
   const latest = b.salary.filter(function (s) { return String(s.month) <= curM; })[0] || b.salary[0] || null;
-  const tr = Number(cfg.savingsTaxRate), taxRate = isNaN(tr) ? 5 : tr, keep = 1 - taxRate / 100;
 
   // Chi tiêu cơ sở/tháng: trung bình thực chi 3 tháng gần nhất có dữ liệu, không có thì dùng ngân sách tháng này (giống thẻ Chi tiêu)
   const spendIn = function (m) { return (b.spends || []).filter(function (r) { return r.month === m; }); };
@@ -197,8 +196,10 @@ function simulate_(b, sc) {
   sc.newTermDeposits.forEach(function (d) {
     adj[d.offset] -= d.amount;
     const back = d.offset + d.termMonths;
-    if (back <= N) adj[back] += d.amount + d.amount * d.ratePct / 100 * d.termMonths / 12 * keep;
-    else locked += d.amount;
+    if (back <= N) {
+      const keep = 1 - savingsPayoutTaxRate_(cfg, periods, labels[back]) / 100;
+      adj[back] += d.amount + d.amount * d.ratePct / 100 * d.termMonths / 12 * keep;
+    } else locked += d.amount;
   });
 
   const startCash = Number(b.dashboard.demandBalance) || 0;
@@ -217,7 +218,7 @@ function simulate_(b, sc) {
   const firstNeg = function (a) { const i = a.findIndex(function (v) { return v < 0; }); return i >= 0 ? labels[i] : null; };
   const assumptions = [
     'Tiền khả dụng = số dư các tài khoản không kỳ hạn hiện tại (' + fmtVnd_(startCash) + '), không tính lãi của loại này',
-    'Thu vào: lương net (tháng chưa nhập được ước tính theo tháng gần nhất, không gồm thưởng), lãi tiết kiệm sau thuế ' + taxRate + '%, gốc hoàn lại khi sổ đáo hạn',
+    'Thu vào: lương net (tháng chưa nhập được ước tính theo tháng gần nhất, không gồm thưởng), lãi tiết kiệm sau khấu trừ theo cấu hình tháng nhận, gốc hoàn lại khi sổ đáo hạn',
     'Chi tiêu cơ sở ' + fmtVnd_(S0) + '/tháng (' + basisText + '); tháng hiện tại chỉ tính phần còn lại',
     'Danh mục đầu tư giữ nguyên, không tính lãi/lỗ; không có nợ hay khoản chi khác ngoài những gì ứng dụng đang có'
   ];
