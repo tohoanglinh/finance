@@ -31,12 +31,14 @@ function calcPortfolio_(txs, prices, cfg) {
       p.qty += q; p.cost += q * pr + fee; p.costN += q * prN + feeN; p.fees += fee;
     }
   });
-  const pmap = {}, amap = {}, umap = {}, fmap = {}, nmap = {};
+  const pmap = {}, amap = {}, umap = {}, fmap = {}, nmap = {}, navmap = {};
   (prices || []).forEach(function (x) {
-    const k = String(x.symbol).toUpperCase();
+    const k = String(x.symbol).trim().toUpperCase();
     if (x.price === '' || x.price === null || x.price === undefined || isNaN(Number(x.price))) return;   // chưa có giá: dùng giá giao dịch gần nhất
     pmap[k] = Number(x.price);
-    amap[k] = String(x.auto || '').trim() !== '';
+    const nav = fundNavSource_(k,x.auto);
+    navmap[k] = nav ? nav.name : '';
+    amap[k] = String(x.auto || '').trim() !== '' && !isFundNavMarker_(x.auto);
     umap[k] = String(x.updated || '');
     fmap[k] = String(x.fx || '').toUpperCase().trim();
     nmap[k] = Number(x.fxNow) > 0 ? Number(x.fxNow) : 0;
@@ -55,7 +57,7 @@ function calcPortfolio_(txs, prices, cfg) {
       const value = p.qty * price;
       positions.push({
         symbol: sym, assetType: p.assetType, qty: p.qty, avgCost: p.cost / p.qty, cost: p.cost,
-        price: price, priceSource: hasPrice ? (amap[sym] ? 'auto' : 'manual') : 'lastTrade', priceUpdated: hasPrice ? umap[sym] : '', value: value,
+        price: price, priceSource: hasPrice ? (navmap[sym] ? 'nav' : amap[sym] ? 'auto' : 'manual') : 'lastTrade', navSource: hasPrice ? navmap[sym] || '' : '', priceUpdated: hasPrice ? umap[sym] : '', value: value,
         unrealized: value - p.cost, unrealizedPct: p.cost > 0 ? (value - p.cost) / p.cost * 100 : 0,
         realized: p.realized
       });

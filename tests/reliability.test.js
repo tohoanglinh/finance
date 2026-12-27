@@ -141,3 +141,46 @@ test('timezone is resolved once per Apps Script execution',()=>{
   assert.equal(c.tz_(),'Asia/Ho_Chi_Minh');assert.equal(c.tz_(),'Asia/Ho_Chi_Minh');
   assert.equal(trace.filter(x=>x==='timezone').length,1);
 });
+
+test('NAV enablement updates existing price and creates missing price only on verified quotes; no-op on unchanged valuation',()=>{
+  const {c,sheet,row}=fixture();
+  const sh=sheet('GiaHienTai',[['header'],row('price',{symbol:'DCDE',price:20000,updated:'2026-12-26'}).concat(['extra']),row('price',{symbol:'OTHER',price:123})]);
+  let calls=[];
+  c.fetchFundNav_=(symbol,today)=>{
+    calls.push(symbol);assert.equal(today,'2026-12-26');
+    return symbol==='DCDE'?{price:22095.85,date:'2026-12-24'}:{price:34993.51,date:'2026-12-25'};
+  };
+  const result=c.refreshPricesRun_(null,['DCDE','VCBF-BCF','OTHER']);
+  assert.equal(result.updated,2);assert.deepEqual(calls,['DCDE','VCBF-BCF']);
+  assert.deepEqual(sh.rows[1],['DCDE',22095.85,'2026-12-24','NAV:DCDE','','','extra']);
+  assert.deepEqual(sh.rows[2],row('price',{symbol:'OTHER',price:123}));
+  assert.deepEqual(sh.rows[3],['VCBF-BCF',34993.51,'2026-12-25','NAV:VCBF-BCF','','']);
+  const writes=sh.stats.writes;calls=[];
+  const again=c.refreshPricesRun_();
+  assert.equal(again.updated,0);assert.equal(again.results.filter(x=>x.unchanged).length,2);
+  assert.equal(sh.stats.writes,writes);
+  assert.deepEqual(calls,['DCDE','VCBF-BCF']);
+});
+test('NAV source failure, stale value, in-flight edit and duplicate rows preserve saved prices',()=>{
+  const {c,sheet,row}=fixture();
+  const old=row('price',{symbol:'DCDE',price:22095.85,updated:'2026-12-24',auto:'NAV:DCDE'});
+  const sh=sheet('GiaHienTai',[['header'],old]);
+  c.fetchFundNav_=()=>{throw new Error('unavailable');};
+  assert.equal(c.refreshPricesRun_(null,['DCDE','VCBF-BCF']).updated,0);
+  assert.deepEqual(sh.rows[1],old);assert.equal(sh.rows.length,2);assert.equal(sh.stats.writes,0);
+  c.fetchFundNav_=()=>({price:25000,date:'2026-12-23'});
+  assert.equal(c.refreshPricesRun_().updated,0);assert.deepEqual(sh.rows[1],old);
+  c.fetchFundNav_=()=>{sh.rows[1][1]=24000;return {price:23000,date:'2026-12-25'};};
+  assert.equal(c.refreshPricesRun_().updated,0);assert.equal(sh.rows[1][1],24000);assert.equal(sh.stats.writes,0);
+  sh.rows.push(old.slice());let called=false;c.fetchFundNav_=()=>{called=true;return {price:23000,date:'2026-12-25'};};
+  assert.equal(c.refreshPricesRun_().updated,0);assert.equal(called,false);assert.equal(sh.stats.writes,0);
+});
+test('NAV remains independent if Google Finance fails; manual saves cannot masquerade as verified NAV',()=>{
+  const {c,sheet,row}=fixture();
+  const sh=sheet('GiaHienTai',[['header'],row('price',{symbol:'DCDE',price:20000}),row('price',{symbol:'OTHER',price:123,auto:'NASDAQ:OTHER'})]);
+  c.fetchFundNav_=()=>({price:22095.85,date:'2026-12-24'});
+  // No temporary Google Finance sheet/API in fixture; NAV still succeeds.
+  const r=c.refreshPricesRun_(null,['DCDE']);
+  assert.equal(r.updated,1);assert.equal(r.results.filter(x=>!x.ok).length,1);assert.equal(sh.rows[1][1],22095.85);
+  assert.throws(()=>c.save_('price',{symbol:'DCDE',price:30000,auto:'NAV:DCDE'}),/NAV đã xác nhận/);
+});

@@ -71,6 +71,10 @@ function validate_(ent, r) {
     if (TEXT_KEYS.indexOf(r.key) < 0 && !num(r.value)) throw new Error('Giá trị phải là số');
     checkConfigValue_(r.key, r.value);
   } else if (ent === 'price') {
+    if (isFundNavMarker_(r.auto)) {
+      if (!fundNavSource_(r.symbol,r.auto) || !num(r.price) || Number(r.price) <= 0 || !validDate_(r.updated) || !blank_(r.fx) || !blank_(r.fxNow)) throw new Error('Dữ liệu NAV không hợp lệ.');
+      return;
+    }
     const hasAuto = String(r.auto || '').trim() !== '';
     const hasPrice = !(r.price === '' || r.price === null || r.price === undefined);
     if (!hasAuto && (!num(r.price) || Number(r.price) < 0)) throw new Error('Giá không hợp lệ');

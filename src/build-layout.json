@@ -4,6 +4,7 @@
     "src/backend/api.js",
     "src/backend/spreadsheet.js",
     "src/backend/prices.js",
+    "src/backend/fund-nav.js",
     "src/backend/validation.js",
     "src/backend/integrity.js",
     "src/backend/record-operations.js",
