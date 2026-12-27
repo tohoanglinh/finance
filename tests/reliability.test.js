@@ -184,3 +184,15 @@ test('NAV remains independent if Google Finance fails; manual saves cannot masqu
   assert.equal(r.updated,1);assert.equal(r.results.filter(x=>!x.ok).length,1);assert.equal(sh.rows[1][1],22095.85);
   assert.throws(()=>c.save_('price',{symbol:'DCDE',price:30000,auto:'NAV:DCDE'}),/NAV đã xác nhận/);
 });
+test('refresh legacy VCBF in place; canonical and legacy price rows are not conflated',()=>{
+  const {c,sheet,row}=fixture();
+  const sh=sheet('GiaHienTai',[['header'],row('price',{symbol:'VCBF',price:37932,updated:'2026-12-26'}).concat(['extra']),
+    row('price',{symbol:'VCBF-BCF',price:35000})]);
+  const calls=[];
+  c.fetchFundNav_=(symbol)=>{calls.push(symbol);return {price:34993.51,date:'2026-12-25'};};
+  assert.equal(c.refreshPricesRun_(null,['VCBF']).updated,1);
+  assert.deepEqual(sh.rows[1],['VCBF',34993.51,'2026-12-25','NAV:VCBF-BCF','','','extra']);
+  assert.deepEqual(sh.rows[2],row('price',{symbol:'VCBF-BCF',price:35000}));
+  assert.deepEqual(calls,['VCBF']);
+  assert.equal(c.refreshPricesRun_().updated,0);assert.equal(calls.at(-1),'VCBF');
+});

@@ -61,3 +61,19 @@ test('portfolio identifies NAV separately, preserves fractional price and publis
   assert.doesNotThrow(()=>c.validate_('price',{symbol:'DCDE',price:22095.85,updated:'2026-12-24',auto:'NAV:DCDE'}));
   assert.throws(()=>c.validate_('price',{symbol:'VCBF-BCF',price:100,updated:'2026-12-24',auto:'NAV:DCDE'}));
 });
+test('legacy VCBF code retrieves the exact VCBF-BCF quote and uses a canonical provenance marker',()=>{
+  const c=ctx();
+  c.UrlFetchApp={fetch(url,opts){
+    assert.equal(url,'https://cafef.vn/du-lieu/chung-chi-quy/vcbf-bcf.chn');
+    assert.equal(opts.followRedirects,false);
+    return {getResponseCode:()=>200,getContentText:()=>cafe()};
+  }};
+  assert.deepEqual(normalize(c.fetchFundNav_('VCBF','2026-12-27')),{price:34993.51,date:'2026-12-25'});
+  assert.equal(c.fundNavMarker_('VCBF'),'NAV:VCBF-BCF');
+  assert.equal(c.fundNavSource_('VCBF','NAV:VCBF-BCF').name,'CafeF');
+  assert.doesNotThrow(()=>c.validate_('price',{symbol:'VCBF',price:34993.51,updated:'2026-12-25',auto:'NAV:VCBF-BCF'}));
+  const t={symbol:'VCBF',assetType:'FUND',date:'2026-01-01',side:'BUY',qty:3,price:30000};
+  const p=c.calcPortfolio_([t],[{symbol:'VCBF',price:34993.51,updated:'2026-12-25',auto:'NAV:VCBF-BCF'}],{});
+  assert.equal(t.symbol,'VCBF');assert.equal(p.positions[0].symbol,'VCBF');
+  assert.equal(p.positions[0].cost,90000);assert.equal(p.positions[0].price,34993.51);
+});

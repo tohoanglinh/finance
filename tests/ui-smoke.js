@@ -18,10 +18,10 @@ const data = {
   ],
   tx:[{id:'DT-001',date:'2026-02-02',symbol:'DEMO',assetType:'STOCK',side:'BUY',qty:1000,price:100000,fee:20000,currency:'VND'},
     {id:'DT-002',date:'2026-02-02',symbol:'DCDE',assetType:'FUND',side:'BUY',qty:10,price:20000},
-    {id:'DT-003',date:'2026-02-02',symbol:'VCBF-BCF',assetType:'FUND',side:'BUY',qty:20,price:30000}],
+    {id:'DT-003',date:'2026-02-02',symbol:'VCBF',assetType:'FUND',side:'BUY',qty:20,price:30000}],
   price:[{symbol:'DEMO',price:125000,updated:'2026-12-26'},
     {symbol:'DCDE',price:22095.85,updated:'2026-12-24',auto:'NAV:DCDE'},
-    {symbol:'VCBF-BCF',price:34993.51,updated:'2026-12-25',auto:'NAV:VCBF-BCF'}],
+    {symbol:'VCBF',price:34993.51,updated:'2026-12-25',auto:'NAV:VCBF-BCF'}],
   salary:Array.from({length:12},(_,i)=>({id:'LG-'+i,month:'2026-'+String(i+1).padStart(2,'0'),base:i<6?40000000:44000000,bonus:i===11?5000000:0,dependents:1})),
   period:[{id:'AD-001',from:'2026-07',key:'capSocial',value:'50600000'},{id:'AD-002',from:'2026-01',to:'2026-06',key:'capSocial',value:'46800000',note:'Giai đoạn thử nghiệm'},{id:'AD-003',from:'2027-01',to:'2027-01',key:'savingsTaxRate',value:'0'}],
   expense:[{id:'CT-001',name:'Nhà ở',amount:12000000,status:'active',from:'2026-01'},{id:'CT-002',name:'Utility',amount:8000000,status:'active',from:'2026-01'},{id:'CT-003',name:'Others',amount:1000000,status:'active',from:'2026-01'}],
@@ -123,12 +123,13 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
           const bcf=page.locator('#t-inv table').first().getByRole('row').filter({hasText:'VCBF-BCF'});
           assert.match(await bcf.innerText(),/NAV 2026-12-25 · CafeF/);
           await page.locator('#t-inv [data-act="refresh"]').click();
-          await page.waitForFunction(()=>window.__calls.some(x=>x.action==='refreshPrices'&&x.p.navSymbols?.includes('DCDE')&&x.p.navSymbols?.includes('VCBF-BCF')));
+          await page.waitForFunction(()=>window.__calls.some(x=>x.action==='refreshPrices'&&x.p.navSymbols?.includes('DCDE')&&x.p.navSymbols?.includes('VCBF')));
           await page.locator('#t-inv [data-act="navprice"][data-key="DCDE"]').click();
           await page.waitForFunction(()=>window.__calls.some(x=>x.action==='refreshPrices'&&x.p.symbol==='DCDE'&&x.p.navSymbols?.length===1));
-          await page.locator('#t-inv [data-act="edit"][data-key="DCDE"]').click();
+          await page.locator('#t-inv [data-act="edit"][data-key="VCBF"]').click();
           await page.waitForSelector('#dlg[open]');
           assert.equal(await page.locator('#field-auto').inputValue(),'');
+          assert.equal(await page.locator('#field-symbol').inputValue(),'VCBF-BCF');
           assert.match(await page.locator('#dlgBody').innerText(),/chuyển sang giá nhập tay/);
           await page.locator('#fc').click();
           await page.waitForSelector('#dlg[open]',{state:'hidden'});
