@@ -10,7 +10,7 @@ The source is organized by feature. The deployed app remains a three-file Google
 | API and startup | api, dashboard | core, navigation, render, startup |
 | Savings | dates, savings, dashboard | savings-table, savings-details, savings-ladder, payment-schedule |
 | Spending and budgets | simulation (effectiveBudget_), dashboard | spending |
-| Investments and prices | portfolio, prices | investments |
+| Investments and prices | portfolio, prices, fund-nav | investments |
 | Salary and configuration | salary, configuration | salary, salary-details, configuration |
 | AI analysis and simulation | ai-analysis, ai-chat, simulation | ai-analysis, ai-chat, ai-simulation |
 | Dashboard and income | dashboard | dashboard, incoming-income |

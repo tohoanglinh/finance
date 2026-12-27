@@ -19,7 +19,7 @@ function api(action, p) {
       case 'saveSalaryRange': return { ok: true, data: saveSalaryRange_(p.record, p.endMonth) };
       case 'savePeriodBatch': return { ok: true, data: savePeriodBatch_(p) };
       case 'remove': return { ok: true, data: remove_(p.entity, p.key) };
-      case 'refreshPrices': return { ok: true, data: refreshPrices_(p && p.symbol, p && p.background) };
+      case 'refreshPrices': return { ok: true, data: refreshPrices_(p && p.symbol, p && p.background, p && p.navSymbols) };
       case 'saveConfig': return { ok: true, data: saveConfig_(p) };
       case 'aiAnalyze': return { ok: true, data: aiAnalyze_() };
       case 'aiChat': return { ok: true, data: aiChat_(p) };

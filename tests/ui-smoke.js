@@ -16,8 +16,12 @@ const data = {
     {id:'TK-002',type:'TERM_END',name:'Sổ tiết kiệm dài hạn thử nghiệm',principal:300000000,rate:6.2,startDate:'2026-01-31',termMonths:12,status:'active'},
     {id:'TK-003',type:'TERM_MONTHLY',name:'Sổ trả lãi hàng tháng',principal:160000000,rate:5.8,startDate:'2026-06-01',termMonths:18,status:'active'}
   ],
-  tx:[{id:'DT-001',date:'2026-02-02',symbol:'DEMO',assetType:'STOCK',side:'BUY',qty:1000,price:100000,fee:20000,currency:'VND'}],
-  price:[{symbol:'DEMO',price:125000,updated:'2026-12-26'}],
+  tx:[{id:'DT-001',date:'2026-02-02',symbol:'DEMO',assetType:'STOCK',side:'BUY',qty:1000,price:100000,fee:20000,currency:'VND'},
+    {id:'DT-002',date:'2026-02-02',symbol:'DCDE',assetType:'FUND',side:'BUY',qty:10,price:20000},
+    {id:'DT-003',date:'2026-02-02',symbol:'VCBF-BCF',assetType:'FUND',side:'BUY',qty:20,price:30000}],
+  price:[{symbol:'DEMO',price:125000,updated:'2026-12-26'},
+    {symbol:'DCDE',price:22095.85,updated:'2026-12-24',auto:'NAV:DCDE'},
+    {symbol:'VCBF-BCF',price:34993.51,updated:'2026-12-25',auto:'NAV:VCBF-BCF'}],
   salary:Array.from({length:12},(_,i)=>({id:'LG-'+i,month:'2026-'+String(i+1).padStart(2,'0'),base:i<6?40000000:44000000,bonus:i===11?5000000:0,dependents:1})),
   period:[{id:'AD-001',from:'2026-07',key:'capSocial',value:'50600000'},{id:'AD-002',from:'2026-01',to:'2026-06',key:'capSocial',value:'46800000',note:'Giai đoạn thử nghiệm'},{id:'AD-003',from:'2027-01',to:'2027-01',key:'savingsTaxRate',value:'0'}],
   expense:[{id:'CT-001',name:'Nhà ở',amount:12000000,status:'active',from:'2026-01'},{id:'CT-002',name:'Utility',amount:8000000,status:'active',from:'2026-01'},{id:'CT-003',name:'Others',amount:1000000,status:'active',from:'2026-01'}],
@@ -35,6 +39,7 @@ window.google = {script:{run:{
   withSuccessHandler(fn){const chain={success:fn,withFailureHandler(fail){this.failure=fail;return this},api(action,p){
     window.__calls.push({action,p});
     if(action==='bootstrap') this.success({ok:true,data:demo});
+    else if(action==='refreshPrices') this.success({ok:true,data:{updated:0,results:[{symbol:'DCDE',ok:true,unchanged:true}]}});
     else if(action==='integrityCheck') this.success({ok:true,data:{checkedAt:'2026-12-26T00:00:00Z',sheets:8,rows:20,errors:1,warnings:1,complete:true,omitted:0,findings:[{sheet:'Luong',row:3,level:'error',code:'DUPLICATE_MONTH',message:'Tháng lương trùng.'},{sheet:'TietKiem',row:2,level:'warning',code:'FORMULA',message:'Có công thức.'}]}});
     else if(action==='save' && p.entity==='spend'){
       const record={...p.record,id:p.record.id||'TC-NEW'};
@@ -111,6 +116,22 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
           });
           assert.ok(scroll.max>0&&scroll.moved>0,`${width}px settings table cannot scroll horizontally`);
           assert.ok(scroll.delta<=2,`${width}px first column not sticky: ${JSON.stringify(scroll)}`);
+        }
+        if(tab==='inv'){
+          const dc=page.locator('#t-inv table').first().getByRole('row').filter({hasText:'DCDE'});
+          assert.match(await dc.innerText(),/NAV 2026-12-24 · Dragon Capital/);
+          const bcf=page.locator('#t-inv table').first().getByRole('row').filter({hasText:'VCBF-BCF'});
+          assert.match(await bcf.innerText(),/NAV 2026-12-25 · CafeF/);
+          await page.locator('#t-inv [data-act="refresh"]').click();
+          await page.waitForFunction(()=>window.__calls.some(x=>x.action==='refreshPrices'&&x.p.navSymbols?.includes('DCDE')&&x.p.navSymbols?.includes('VCBF-BCF')));
+          await page.locator('#t-inv [data-act="navprice"][data-key="DCDE"]').click();
+          await page.waitForFunction(()=>window.__calls.some(x=>x.action==='refreshPrices'&&x.p.symbol==='DCDE'&&x.p.navSymbols?.length===1));
+          await page.locator('#t-inv [data-act="edit"][data-key="DCDE"]').click();
+          await page.waitForSelector('#dlg[open]');
+          assert.equal(await page.locator('#field-auto').inputValue(),'');
+          assert.match(await page.locator('#dlgBody').innerText(),/chuyển sang giá nhập tay/);
+          await page.locator('#fc').click();
+          await page.waitForSelector('#dlg[open]',{state:'hidden'});
         }
         if(tab==='sav') assert.match(await page.locator('#savLadder').innerText(), /sau khấu trừ theo tháng nhận/);
         const visible=await page.locator('#t-'+tab).innerText();

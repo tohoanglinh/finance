@@ -122,7 +122,7 @@ function api(action, p) {
       case 'saveSalaryRange': return { ok: true, data: saveSalaryRange_(p.record, p.endMonth) };
       case 'savePeriodBatch': return { ok: true, data: savePeriodBatch_(p) };
       case 'remove': return { ok: true, data: remove_(p.entity, p.key) };
-      case 'refreshPrices': return { ok: true, data: refreshPrices_(p && p.symbol, p && p.background) };
+      case 'refreshPrices': return { ok: true, data: refreshPrices_(p && p.symbol, p && p.background, p && p.navSymbols) };
       case 'saveConfig': return { ok: true, data: saveConfig_(p) };
       case 'aiAnalyze': return { ok: true, data: aiAnalyze_() };
       case 'aiChat': return { ok: true, data: aiChat_(p) };
@@ -350,6 +350,7 @@ function save_(ent, rec) {
     if (ent === 'price') {
       rec.symbol = String(rec.symbol || '').toUpperCase().trim();
       rec.auto = String(rec.auto || '').trim();
+      if (isFundNavMarker_(rec.auto)) throw new Error('Dùng chức năng Lấy giá tự động để cập nhật NAV đã xác nhận; hoặc để trống nguồn để nhập tay.');
       rec.fx = String(rec.fx || '').trim().toUpperCase();
       rec.updated = (rec.price === '' || rec.price === null || rec.price === undefined) ? '' : today_();
     }
@@ -473,7 +474,7 @@ const AUTO_SHEET = 'GiaTuDong';
  * (qua một sheet ẩn). Mã nước ngoài có tiền tệ gốc khác VND sẽ được nhân tỷ giá GOOGLEFINANCE("CURRENCY:USDVND").
  * Mã không lấy được giá thì giữ nguyên giá nhập tay.
  */
-function refreshPrices_(onlySymbol, background) {
+function refreshPrices_(onlySymbol, background, navSymbols) {
   const props = PropertiesService.getScriptProperties();
   // Tự lấy giá ở nền (mở app) chỉ chạy tối đa 1 lần / 30 phút, tránh chạy lặp khi Google không trả giá
   if (background) {
@@ -489,16 +490,45 @@ function refreshPrices_(onlySymbol, background) {
       if (Date.now() - last < 30 * 60 * 1000) return { updated: 0, results: [], skipped: true };
       props.setProperty('LAST_BG_REFRESH', String(Date.now()));
     }
-    return refreshPricesRun_(onlySymbol);
+    return refreshPricesRun_(onlySymbol, background ? [] : navSymbols);
   } finally { rl.releaseLock(); }
 }
 
-function refreshPricesRun_(onlySymbol) {
+function refreshPricesRun_(onlySymbol, navSymbols) {
+  const only = String(onlySymbol || '').toUpperCase().trim();
+  const snapshot = readAll_('price');
+  const symbols = new Set();
+  (Array.isArray(navSymbols) ? navSymbols : []).forEach(function(x) {
+    const s = fundNavSymbol_(x);
+    if (s && (!only || only === s)) symbols.add(s);
+  });
+  snapshot.forEach(function(r) {
+    const s = fundNavSymbol_(r.symbol);
+    if (s && fundNavSource_(s,r.auto) && (!only || only === s)) symbols.add(s);
+  });
+  const candidates = [], rejected = [];
+  snapshot.forEach(function(r) {
+    const s = String(r.symbol || '').trim().toUpperCase();
+    if ((only && only !== s) || !String(r.auto || '').trim()) return;
+    if (isFundNavMarker_(r.auto)) {
+      if (!fundNavSource_(r.symbol,r.auto)) rejected.push({symbol:r.symbol,ok:false,error:'Nguồn NAV không hợp lệ.'});
+      return;
+    }
+    if (!symbols.has(s)) candidates.push(r);
+  });
+  // Hai luồng độc lập: lỗi Google Finance không làm mất kết quả NAV đã xác nhận.
+  const nav = refreshFundNavs_(snapshot,Array.from(symbols),symbols.size ? today_() : '');
+  let gf;
+  try { gf = refreshGooglePricesRun_(candidates); }
+  catch(e) {
+    if (!symbols.size) throw e;
+    gf = {updated:0,results:candidates.map(function(r){return {symbol:r.symbol,ok:false,error:'Không lấy được giá tự động từ Google Finance.'};})};
+  }
+  return {updated:nav.updated + gf.updated,results:rejected.concat(nav.results,gf.results)};
+}
+
+function refreshGooglePricesRun_(candidates) {
   return (function () {
-    const only = String(onlySymbol || '').toUpperCase().trim();
-    const candidates = readAll_('price').filter(function (r) {
-      return String(r.auto || '').trim() !== '' && (!only || String(r.symbol).toUpperCase() === only);
-    });
     const rejected = [];
     const rows = candidates.filter(function (r) {
       const auto = String(r.auto || '').trim(), fx = String(r.fx || '').trim();
@@ -573,6 +603,126 @@ function refreshPricesRun_(onlySymbol) {
   })();
 }
 
+// NAV quỹ mở: chỉ hai mã đã xác định, nguồn cố định, không gửi danh mục hay khóa AI.
+const FUND_NAV_SOURCES = {
+  DCDE: {url:'https://dautu.dragoncapital.com.vn/bang-gia-chung-chi-quy', name:'Dragon Capital'},
+  'VCBF-BCF': {url:'https://cafef.vn/du-lieu/chung-chi-quy/vcbf-bcf.chn', name:'CafeF'}
+};
+function fundNavSymbol_(symbol) {
+  const s = String(symbol || '').trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(FUND_NAV_SOURCES, s) ? s : '';
+}
+function isFundNavMarker_(auto) { return /^NAV:/i.test(String(auto || '').trim()); }
+function fundNavMarker_(symbol) { return 'NAV:' + symbol; }
+function fundNavSource_(symbol, auto) {
+  const s = fundNavSymbol_(symbol);
+  return s && String(auto || '').trim() === fundNavMarker_(s) ? FUND_NAV_SOURCES[s] : null;
+}
+
+// Chỉ đọc JSON có cấu trúc do trang công bố; không thực thi HTML/JS của nguồn.
+function navJsonScript_(html, attribute) {
+  const scripts = [], re = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    if (attribute.test(m[1])) scripts.push(JSON.parse(m[2]));
+  }
+  if (scripts.length !== 1) throw new Error('Không tìm thấy dữ liệu NAV duy nhất.');
+  return scripts[0];
+}
+function parseDragonNav_(html, symbol) {
+  const doc = navJsonScript_(html, /\bdata-dc-nav-schema\s*=\s*["']true["']/i);
+  const rows = Array.isArray(doc['@graph']) ? doc['@graph'].filter(function(x) {
+    return x['@type'] === 'InvestmentFund' && x.tickerSymbol === symbol &&
+      x.provider && x.provider['@id'] === 'https://dautu.dragoncapital.com.vn/#organization';
+  }) : [];
+  if (rows.length !== 1 || rows[0].priceCurrency !== 'VND') throw new Error('Không xác nhận được mã quỹ hoặc tiền tệ.');
+  return {price:rows[0].price, date:rows[0].dateModified};
+}
+function parseCafeFundNav_(html, symbol) {
+  const state = navJsonScript_(html, /\bid\s*=\s*["']ng-state["']/i);
+  const prefix = 'https://apiweb.cafef.vn/cafefdata/api/v1/fund/';
+  const endpoint = function(name) {
+    const entries = Object.keys(state).map(function(k){return state[k];}).filter(function(x) {
+      return x && x.u === prefix + name && x.s === 200 && x.b && x.b.success === true;
+    });
+    if (entries.length !== 1 || !entries[0].b.data) throw new Error('Dữ liệu NAV không đầy đủ.');
+    return entries[0].b.data;
+  };
+  const info = endpoint('information'), nav = endpoint('nav-intro'), chart = endpoint('price-chart');
+  if (String(info.symbol || '').toUpperCase() !== symbol || chart.unit !== 'VND' ||
+      !info.price || info.price.price !== nav.price || chart.price !== nav.price) throw new Error('Không xác nhận được mã quỹ, tiền tệ hoặc giá NAV.');
+  // nav-intro.date là ngày định giá; không dùng information.price.date (ngày tải trang).
+  const d = String(nav.date || '').match(/^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?$/);
+  if (!d) throw new Error('Không xác nhận được ngày định giá.');
+  return {price:nav.price, date:d[1]};
+}
+function validateFundNavQuote_(quote, today) {
+  if (!quote || typeof quote.price !== 'number' || !Number.isFinite(quote.price) || quote.price <= 0 ||
+      typeof quote.date !== 'string' || !validDate_(quote.date) || quote.date > today ||
+      daysBetween_(parseDate_(quote.date), parseDate_(today)) > 14) {
+    throw new Error('NAV hoặc ngày định giá không hợp lệ / quá cũ.');
+  }
+  return quote;
+}
+function fetchFundNav_(symbol, today) {
+  const s = fundNavSymbol_(symbol);
+  if (!s) throw new Error('Mã quỹ chưa được hỗ trợ.');
+  const source = FUND_NAV_SOURCES[s];
+  let response;
+  try {
+    response = UrlFetchApp.fetch(source.url, {method:'get', muteHttpExceptions:true, followRedirects:false});
+    if (response.getResponseCode() !== 200) throw new Error('HTTP');
+    const html = response.getContentText();
+    if (html.length > 2000000) throw new Error('size');
+    const quote = s === 'DCDE' ? parseDragonNav_(html, s) : parseCafeFundNav_(html, s);
+    return validateFundNavQuote_(quote, today);
+  } catch (e) {
+    // Không trả nội dung HTML, raw lỗi mạng hoặc dữ liệu không xác nhận.
+    throw new Error('Không xác nhận được NAV mới từ ' + source.name + '.');
+  }
+}
+
+function refreshFundNavs_(snapshot, symbols, today) {
+  if (!symbols.length) return {updated:0, results:[]};
+  const results = [], quotes = [];
+  symbols.forEach(function(symbol) {
+    const old = snapshot.filter(function(r){ return fundNavSymbol_(r.symbol) === symbol; });
+    if (old.length > 1) {
+      results.push({symbol:symbol,ok:false,error:'Có nhiều dòng giá cùng mã; kiểm tra GiaHienTai.'}); return;
+    }
+    try { quotes.push({symbol:symbol, before:old[0] || null, quote:fetchFundNav_(symbol,today)}); }
+    catch(e) { results.push({symbol:symbol,ok:false,error:'Không xác nhận được NAV mới từ ' + FUND_NAV_SOURCES[symbol].name + '.'}); }
+  });
+  if (!quotes.length) return {updated:0, results:results};
+  let updated = 0;
+  withLock_(function() {
+    const sh = ss_().getSheetByName(SCHEMA.price.sheet), last = sh.getLastRow();
+    const rows = readRows_('price', sh, last), writes = [];
+    let next = last + 1;
+    quotes.forEach(function(x) {
+      const current = rows.filter(function(r){return fundNavSymbol_(r.record.symbol) === x.symbol;});
+      const hit = current[0], old = x.before, q = x.quote;
+      // Không ghi đè chỉnh sửa hoặc xóa xảy ra khi đang lấy dữ liệu.
+      if (current.length > 1 || (!!hit !== !!old) || (hit && SCHEMA.price.cols.some(function(c){return hit.record[c[0]] !== old[c[0]];}))) {
+        results.push({symbol:x.symbol,ok:false,error:'Dữ liệu giá đã thay đổi trong lúc cập nhật; giữ nguyên dữ liệu mới.'}); return;
+      }
+      const alreadyNav = old && fundNavSource_(old.symbol, old.auto);
+      if (alreadyNav && validDate_(old.updated) && q.date < old.updated) {
+        results.push({symbol:x.symbol,ok:false,error:'Ngày NAV nguồn cũ hơn dữ liệu đã lưu.'}); return;
+      }
+      if (alreadyNav && q.date === old.updated && q.price === Number(old.price)) {
+        results.push({symbol:x.symbol,ok:true,unchanged:true,date:q.date,price:q.price,source:FUND_NAV_SOURCES[x.symbol].name});return;
+      }
+      // Lưu ngày định giá gốc và giá có phần thập phân; chỉ đặt nguồn sau khi xác nhận thành công.
+      const record = {symbol:old ? old.symbol : x.symbol, price:q.price, updated:q.date, auto:fundNavMarker_(x.symbol), fx:'', fxNow:''};
+      writes.push({row:hit ? hit.row : next++,record:record});
+      updated++;
+      results.push({symbol:x.symbol,ok:true,price:q.price,date:q.date,source:FUND_NAV_SOURCES[x.symbol].name});
+    });
+    writeRows_('price',sh,writes);
+  });
+  return {updated:updated,results:results};
+}
 // Validate actual calendar dates and finite numeric input, not just their shape.
 function validMonth_(v) {
   return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(String(v || ''));
@@ -646,6 +796,10 @@ function validate_(ent, r) {
     if (TEXT_KEYS.indexOf(r.key) < 0 && !num(r.value)) throw new Error('Giá trị phải là số');
     checkConfigValue_(r.key, r.value);
   } else if (ent === 'price') {
+    if (isFundNavMarker_(r.auto)) {
+      if (!fundNavSource_(r.symbol,r.auto) || !num(r.price) || Number(r.price) <= 0 || !validDate_(r.updated) || !blank_(r.fx) || !blank_(r.fxNow)) throw new Error('Dữ liệu NAV không hợp lệ.');
+      return;
+    }
     const hasAuto = String(r.auto || '').trim() !== '';
     const hasPrice = !(r.price === '' || r.price === null || r.price === undefined);
     if (!hasAuto && (!num(r.price) || Number(r.price) < 0)) throw new Error('Giá không hợp lệ');
@@ -1179,12 +1333,14 @@ function calcPortfolio_(txs, prices, cfg) {
       p.qty += q; p.cost += q * pr + fee; p.costN += q * prN + feeN; p.fees += fee;
     }
   });
-  const pmap = {}, amap = {}, umap = {}, fmap = {}, nmap = {};
+  const pmap = {}, amap = {}, umap = {}, fmap = {}, nmap = {}, navmap = {};
   (prices || []).forEach(function (x) {
-    const k = String(x.symbol).toUpperCase();
+    const k = String(x.symbol).trim().toUpperCase();
     if (x.price === '' || x.price === null || x.price === undefined || isNaN(Number(x.price))) return;   // chưa có giá: dùng giá giao dịch gần nhất
     pmap[k] = Number(x.price);
-    amap[k] = String(x.auto || '').trim() !== '';
+    const nav = fundNavSource_(k,x.auto);
+    navmap[k] = nav ? nav.name : '';
+    amap[k] = String(x.auto || '').trim() !== '' && !isFundNavMarker_(x.auto);
     umap[k] = String(x.updated || '');
     fmap[k] = String(x.fx || '').toUpperCase().trim();
     nmap[k] = Number(x.fxNow) > 0 ? Number(x.fxNow) : 0;
@@ -1203,7 +1359,7 @@ function calcPortfolio_(txs, prices, cfg) {
       const value = p.qty * price;
       positions.push({
         symbol: sym, assetType: p.assetType, qty: p.qty, avgCost: p.cost / p.qty, cost: p.cost,
-        price: price, priceSource: hasPrice ? (amap[sym] ? 'auto' : 'manual') : 'lastTrade', priceUpdated: hasPrice ? umap[sym] : '', value: value,
+        price: price, priceSource: hasPrice ? (navmap[sym] ? 'nav' : amap[sym] ? 'auto' : 'manual') : 'lastTrade', navSource: hasPrice ? navmap[sym] || '' : '', priceUpdated: hasPrice ? umap[sym] : '', value: value,
         unrealized: value - p.cost, unrealizedPct: p.cost > 0 ? (value - p.cost) / p.cost * 100 : 0,
         realized: p.realized
       });

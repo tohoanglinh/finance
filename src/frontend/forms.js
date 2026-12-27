@@ -116,8 +116,11 @@ function openForm(ent, key, preset){
   var rec = key ? JSON.parse(JSON.stringify(listOf(ent).filter(function(r){ return String(r[keyOf(ent)]) === String(key); })[0])) : f.def();
   if (preset) Object.keys(preset).forEach(function(k){ rec[k] = preset[k]; });
   delete rec.calc;
+  // NAV đã xác nhận do chức năng cập nhật tự động lưu, không gắn nhãn NAV cho giá nhập tay.
+  var editingNav = ent === 'price' && /^NAV:/i.test(String(rec.auto || ''));
+  if (editingNav) { rec.auto = ''; rec.fx = ''; rec.fxNow = ''; }
   function build(){
-    var h = '<h2>' + (key ? 'Sửa' : 'Thêm') + ' ' + esc(f.title.toLowerCase()) + '</h2><form id="f">';
+    var h = '<h2>' + (key ? 'Sửa' : 'Thêm') + ' ' + esc(f.title.toLowerCase()) + '</h2><form id="f">' + (editingNav ? '<div class="note">Lưu ở đây sẽ chuyển sang giá nhập tay. Để lấy lại NAV đã công bố, bấm Lấy giá tự động hoặc NAV ở bảng Đầu tư.</div>' : '');
     f.fields.forEach(function(x){
       if (x.hideIf && x.hideIf(rec)) return;
       var v = rec[x.k] == null ? '' : rec[x.k];
@@ -183,10 +186,18 @@ function reportRefresh(r){
   if (r.updated) ok('Đã cập nhật giá tự động ' + r.updated + ' mã');
   if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Giá hiện có được giữ nguyên.', 'warn');
   if (r.busy) { toast('Đang cập nhật giá tự động. Hãy thử lại sau vài giây.', 'info'); return; }
-  if (!r.updated && !fail.length) toast('Chưa thiết lập nguồn giá tự động cho mã nào. Bấm "Sửa giá" hoặc "Giá tự động" ở dòng tài sản để thiết lập.', 'info');
+  if (!r.updated && !fail.length) {
+    if ((r.results || []).some(function(x){return x.unchanged;})) toast('NAV đã lưu là kỳ định giá mới nhất từ nguồn.', 'info');
+    else toast('Chưa thiết lập nguồn giá tự động cho mã nào. Bấm "Sửa giá" hoặc "Giá tự động" ở dòng tài sản để thiết lập.', 'info');
+  }
 }
-function refreshPricesUi(btn){
-  busy(btn, 'Đang cập nhật giá...', call('refreshPrices').then(function(r){ reportRefresh(r); return load(); }))
+function isSupportedFundNav(p){
+  return p && p.assetType === 'FUND' && ['DCDE','VCBF-BCF'].indexOf(String(p.symbol).trim().toUpperCase()) >= 0;
+}
+function refreshPricesUi(btn,navSymbol){
+  var syms = (S.portfolio.positions || []).filter(isSupportedFundNav).map(function(p){return p.symbol;});
+  var payload = navSymbol ? {symbol:navSymbol,navSymbols:[navSymbol]} : {navSymbols:syms};
+  busy(btn, 'Đang cập nhật giá...', call('refreshPrices', payload).then(function(r){ reportRefresh(r); return load(); }))
     .catch(function(e){ bad(e.message); });
 }
 
@@ -211,6 +222,7 @@ document.addEventListener('click', function(e){
   else if (a === 'ai') runAi(b);
   else if (a === 'autoprice') openForm('price', null, {symbol: key});
   else if (a === 'refresh') refreshPricesUi(b);
+  else if (a === 'navprice') refreshPricesUi(b,key);
   else if (a === 'addPeriod') openPeriodBatch();
   else if (a === 'integrity') runIntegrityCheck();
 });

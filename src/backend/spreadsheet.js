@@ -189,6 +189,7 @@ function save_(ent, rec) {
     if (ent === 'price') {
       rec.symbol = String(rec.symbol || '').toUpperCase().trim();
       rec.auto = String(rec.auto || '').trim();
+      if (isFundNavMarker_(rec.auto)) throw new Error('Dùng chức năng Lấy giá tự động để cập nhật NAV đã xác nhận; hoặc để trống nguồn để nhập tay.');
       rec.fx = String(rec.fx || '').trim().toUpperCase();
       rec.updated = (rec.price === '' || rec.price === null || rec.price === undefined) ? '' : today_();
     }

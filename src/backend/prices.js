@@ -6,7 +6,7 @@ const AUTO_SHEET = 'GiaTuDong';
  * (qua một sheet ẩn). Mã nước ngoài có tiền tệ gốc khác VND sẽ được nhân tỷ giá GOOGLEFINANCE("CURRENCY:USDVND").
  * Mã không lấy được giá thì giữ nguyên giá nhập tay.
  */
-function refreshPrices_(onlySymbol, background) {
+function refreshPrices_(onlySymbol, background, navSymbols) {
   const props = PropertiesService.getScriptProperties();
   // Tự lấy giá ở nền (mở app) chỉ chạy tối đa 1 lần / 30 phút, tránh chạy lặp khi Google không trả giá
   if (background) {
@@ -22,16 +22,45 @@ function refreshPrices_(onlySymbol, background) {
       if (Date.now() - last < 30 * 60 * 1000) return { updated: 0, results: [], skipped: true };
       props.setProperty('LAST_BG_REFRESH', String(Date.now()));
     }
-    return refreshPricesRun_(onlySymbol);
+    return refreshPricesRun_(onlySymbol, background ? [] : navSymbols);
   } finally { rl.releaseLock(); }
 }
 
-function refreshPricesRun_(onlySymbol) {
+function refreshPricesRun_(onlySymbol, navSymbols) {
+  const only = String(onlySymbol || '').toUpperCase().trim();
+  const snapshot = readAll_('price');
+  const symbols = new Set();
+  (Array.isArray(navSymbols) ? navSymbols : []).forEach(function(x) {
+    const s = fundNavSymbol_(x);
+    if (s && (!only || only === s)) symbols.add(s);
+  });
+  snapshot.forEach(function(r) {
+    const s = fundNavSymbol_(r.symbol);
+    if (s && fundNavSource_(s,r.auto) && (!only || only === s)) symbols.add(s);
+  });
+  const candidates = [], rejected = [];
+  snapshot.forEach(function(r) {
+    const s = String(r.symbol || '').trim().toUpperCase();
+    if ((only && only !== s) || !String(r.auto || '').trim()) return;
+    if (isFundNavMarker_(r.auto)) {
+      if (!fundNavSource_(r.symbol,r.auto)) rejected.push({symbol:r.symbol,ok:false,error:'Nguồn NAV không hợp lệ.'});
+      return;
+    }
+    if (!symbols.has(s)) candidates.push(r);
+  });
+  // Hai luồng độc lập: lỗi Google Finance không làm mất kết quả NAV đã xác nhận.
+  const nav = refreshFundNavs_(snapshot,Array.from(symbols),symbols.size ? today_() : '');
+  let gf;
+  try { gf = refreshGooglePricesRun_(candidates); }
+  catch(e) {
+    if (!symbols.size) throw e;
+    gf = {updated:0,results:candidates.map(function(r){return {symbol:r.symbol,ok:false,error:'Không lấy được giá tự động từ Google Finance.'};})};
+  }
+  return {updated:nav.updated + gf.updated,results:rejected.concat(nav.results,gf.results)};
+}
+
+function refreshGooglePricesRun_(candidates) {
   return (function () {
-    const only = String(onlySymbol || '').toUpperCase().trim();
-    const candidates = readAll_('price').filter(function (r) {
-      return String(r.auto || '').trim() !== '' && (!only || String(r.symbol).toUpperCase() === only);
-    });
     const rejected = [];
     const rows = candidates.filter(function (r) {
       const auto = String(r.auto || '').trim(), fx = String(r.fx || '').trim();
