@@ -1344,14 +1344,17 @@ function bootstrap_() {
            dashboard: buildDashboard_(savings, portfolio, salary, today, cfg, periods) };
 }
 
+/** Tỷ lệ khấu trừ ước tính theo tháng đến hạn nhận lãi, không thay đổi cấu hình gốc. */
+function savingsPayoutTaxRate_(cfg, periods, date) {
+  const rate = Number(cfgFor_(cfg || {}, periods || [], String(date).slice(0, 7)).savingsTaxRate);
+  return isNaN(rate) ? 5 : rate;
+}
+
 /**
  * Kỳ nhận lãi tiết kiệm có kỳ hạn gần nhất (cả lãi hàng tháng lẫn lãi cuối kỳ).
- * Số tiền lãi đã nhân (1 - thuế%) với thuế mặc định 5%. Gốc (nếu hoàn trả đúng ngày đó) tách riêng, không bị trừ thuế.
+ * Lãi sau khấu trừ theo cấu hình của tháng nhận (mặc định 5%). Gốc (nếu hoàn trả đúng ngày đó) không bị khấu trừ.
  */
-function nextSavingsPayout_(active, today, cfg) {
-  const tr = Number(cfg && cfg.savingsTaxRate);
-  const taxRate = isNaN(tr) ? 5 : tr;
-  const keep = 1 - taxRate / 100;
+function nextSavingsPayout_(active, today, cfg, periods) {
   const events = [];
   active.forEach(function (s) {
     const c = s.calc, P = Number(s.principal) || 0;
@@ -1362,7 +1365,8 @@ function nextSavingsPayout_(active, today, cfg) {
       date = c.maturityDate; interest = Number(c.totalInterest) || 0;
     }
     if (!date) return;
-    events.push({ name: s.name, type: s.type, date: date, gross: interest, net: Math.round(interest * keep),
+    const taxRate = savingsPayoutTaxRate_(cfg, periods, date);
+    events.push({ name: s.name, type: s.type, date: date, gross: interest, net: Math.round(interest * (1 - taxRate / 100)),
                   principal: date === c.maturityDate ? P : 0 });
   });
   if (!events.length) return null;
@@ -1375,7 +1379,7 @@ function nextSavingsPayout_(active, today, cfg) {
     g.gross += e.gross; g.net += e.net; g.principal += e.principal; g.items.push(e);
   });
   const first = byDate[order[0]];
-  first.taxRate = taxRate;
+  first.taxRate = savingsPayoutTaxRate_(cfg, periods, first.date);
   first.following = order.slice(1, 4).map(function (d) { return { date: d, days: byDate[d].days, net: byDate[d].net }; });
   return first;
 }
@@ -1396,12 +1400,17 @@ function payDateOf_(month) {
  */
 function upcomingIncome_(active, salary, today, cfg, horizon, periodRows) {
   const H = horizon || 365;
-  const tr = Number(cfg && cfg.savingsTaxRate), taxRate = isNaN(tr) ? 5 : tr, keep = 1 - taxRate / 100;
+  const periods = periodRows || readAll_('period');
+  const taxRate = savingsPayoutTaxRate_(cfg, [], today);  // tỷ lệ gốc, dự phòng khi chưa có khoản nhận
   const t = parseDate_(today);
   const events = [];
   const add = function (e) {
     const days = daysBetween_(t, parseDate_(e.date));
     if (days < 0 || days > H) return;
+    if (e.kind !== 'salary') {
+      e.taxRate = savingsPayoutTaxRate_(cfg, periods, e.date);
+      e.interest = Math.round(e.interest * (1 - e.taxRate / 100));
+    }
     e.days = days; events.push(e);
   };
   active.forEach(function (s) {
@@ -1412,21 +1421,20 @@ function upcomingIncome_(active, salary, today, cfg, horizon, periodRows) {
       if (c.schedule && c.schedule.length) {
         c.schedule.forEach(function (x, i) {
           const last = i === c.schedule.length - 1;
-          add({ kind: last ? 'maturity' : 'interest', name: s.name, date: x.date, interest: Math.round(x.interest * keep), principal: last ? P : 0 });
+          add({ kind: last ? 'maturity' : 'interest', name: s.name, date: x.date, interest: x.interest, principal: last ? P : 0 });
         });
       } else {
         if (!Number.isInteger(term) || term < 1 || term > 1200) return;
         const start = parseDate_(s.startDate), mi = Math.round(P * r / 12);
         for (let k = 1; k <= term; k++) {
           const last = k === term;
-          add({ kind: last ? 'maturity' : 'interest', name: s.name, date: fmtDate_(addMonths_(start, k)), interest: Math.round(mi * keep), principal: last ? P : 0 });
+          add({ kind: last ? 'maturity' : 'interest', name: s.name, date: fmtDate_(addMonths_(start, k)), interest: mi, principal: last ? P : 0 });
         }
       }
     } else if (s.type === 'TERM_END' && c.maturityDate) {
-      add({ kind: 'maturity', name: s.name, date: c.maturityDate, interest: Math.round((Number(c.totalInterest) || 0) * keep), principal: P });
+      add({ kind: 'maturity', name: s.name, date: c.maturityDate, interest: Number(c.totalInterest) || 0, principal: P });
     }
   });
-  const periods = salary.length ? (periodRows || readAll_('period')) : [];
   const byMonth = {};
   salary.forEach(function (s) { byMonth[s.month] = s; });
   const curM = today.slice(0, 7);
@@ -1452,9 +1460,17 @@ function upcomingIncome_(active, salary, today, cfg, horizon, periodRows) {
 }
 
 /** Các khoản nhận từ sổ tiết kiệm có kỳ hạn trong 5 năm tới (lãi sau thuế khấu trừ, gốc khi đáo hạn): dữ liệu cho biểu đồ thang đáo hạn & lãi */
-function ladderEvents_(active, today, cfg) {
-  const r = upcomingIncome_(active, [], today, cfg, 1830);   // không truyền lương nên chỉ còn các khoản từ sổ tiết kiệm
-  return { taxRate: r.taxRate, events: r.events.map(function (e) { return { kind: e.kind, name: e.name, date: e.date, interest: e.interest, principal: e.principal }; }) };
+function ladderEvents_(active, today, cfg, periods) {
+  periods = periods || readAll_('period');
+  const r = upcomingIncome_(active, [], today, cfg, 1830, periods);   // không truyền lương nên chỉ còn các khoản từ sổ tiết kiệm
+  const overdueRates = {};
+  active.forEach(function (s) {
+    if (s.type !== 'DEMAND' && s.calc.matured && s.calc.maturityDate) {
+      const date = s.calc.maturityDate;
+      overdueRates[date] = savingsPayoutTaxRate_(cfg, periods, date);
+    }
+  });
+  return { taxRate: r.taxRate, overdueRates: overdueRates, events: r.events.map(function (e) { return { kind: e.kind, name: e.name, date: e.date, interest: e.interest, principal: e.principal, taxRate: e.taxRate }; }) };
 }
 
 function buildDashboard_(savings, portfolio, salary, today, cfg, periods) {
@@ -1490,7 +1506,7 @@ function buildDashboard_(savings, portfolio, salary, today, cfg, periods) {
   return { savingsPrincipal: sPrincipal, savingsValue: sValue, termPrincipal: termPrincipal, termValue: termValue,
            demandBalance: demandBalance, demandAccounts: demandAccounts, monthlyInterestIncome: monthlyIncome, savingsByType: byType,
            investValue: portfolio.totals.value, investCost: portfolio.totals.cost, investUnrealized: portfolio.totals.unrealized,
-           investRealized: portfolio.totals.realized, totalAssets: sValue + portfolio.totals.value, upcoming: upcoming, nextSavingsPayout: nextSavingsPayout_(active, today, cfg), incoming: upcomingIncome_(active, salary, today, cfg, 365, periods), ladder: ladderEvents_(active, today, cfg),
+           investRealized: portfolio.totals.realized, totalAssets: sValue + portfolio.totals.value, upcoming: upcoming, nextSavingsPayout: nextSavingsPayout_(active, today, cfg, periods), incoming: upcomingIncome_(active, salary, today, cfg, 365, periods), ladder: ladderEvents_(active, today, cfg, periods),
            latestSalary: past.length ? { month: past[0].month, net: past[0].calc.net, gross: past[0].calc.gross, tax: past[0].calc.tax } : null,
            ytd: ytd, yearPlan: plan, salarySeries: series };
 }
@@ -1840,12 +1856,11 @@ function simulate_(b, sc) {
   for (let k = 0; k <= N; k++) { labels.push(monthOf(k)); idx[labels[k]] = k; }
 
   const active = b.savings.filter(function (s) { return s.status !== 'closed'; });
-  const inc = upcomingIncome_(active, b.salary, today, cfg, (N + 1) * 31 + 1);
-  const periods = readAll_('period');
+  const periods = b.periods || readAll_('period');
+  const inc = upcomingIncome_(active, b.salary, today, cfg, (N + 1) * 31 + 1, periods);
   const byMonth = {};
   b.salary.forEach(function (s) { byMonth[s.month] = s; });
   const latest = b.salary.filter(function (s) { return String(s.month) <= curM; })[0] || b.salary[0] || null;
-  const tr = Number(cfg.savingsTaxRate), taxRate = isNaN(tr) ? 5 : tr, keep = 1 - taxRate / 100;
 
   // Chi tiêu cơ sở/tháng: trung bình thực chi 3 tháng gần nhất có dữ liệu, không có thì dùng ngân sách tháng này (giống thẻ Chi tiêu)
   const spendIn = function (m) { return (b.spends || []).filter(function (r) { return r.month === m; }); };
@@ -1909,8 +1924,10 @@ function simulate_(b, sc) {
   sc.newTermDeposits.forEach(function (d) {
     adj[d.offset] -= d.amount;
     const back = d.offset + d.termMonths;
-    if (back <= N) adj[back] += d.amount + d.amount * d.ratePct / 100 * d.termMonths / 12 * keep;
-    else locked += d.amount;
+    if (back <= N) {
+      const keep = 1 - savingsPayoutTaxRate_(cfg, periods, labels[back]) / 100;
+      adj[back] += d.amount + d.amount * d.ratePct / 100 * d.termMonths / 12 * keep;
+    } else locked += d.amount;
   });
 
   const startCash = Number(b.dashboard.demandBalance) || 0;
@@ -1929,7 +1946,7 @@ function simulate_(b, sc) {
   const firstNeg = function (a) { const i = a.findIndex(function (v) { return v < 0; }); return i >= 0 ? labels[i] : null; };
   const assumptions = [
     'Tiền khả dụng = số dư các tài khoản không kỳ hạn hiện tại (' + fmtVnd_(startCash) + '), không tính lãi của loại này',
-    'Thu vào: lương net (tháng chưa nhập được ước tính theo tháng gần nhất, không gồm thưởng), lãi tiết kiệm sau thuế ' + taxRate + '%, gốc hoàn lại khi sổ đáo hạn',
+    'Thu vào: lương net (tháng chưa nhập được ước tính theo tháng gần nhất, không gồm thưởng), lãi tiết kiệm sau khấu trừ theo cấu hình tháng nhận, gốc hoàn lại khi sổ đáo hạn',
     'Chi tiêu cơ sở ' + fmtVnd_(S0) + '/tháng (' + basisText + '); tháng hiện tại chỉ tính phần còn lại',
     'Danh mục đầu tư giữ nguyên, không tính lãi/lỗ; không có nợ hay khoản chi khác ngoài những gì ứng dụng đang có'
   ];

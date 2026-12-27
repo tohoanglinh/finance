@@ -8,6 +8,10 @@ function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function vnd(n){ return Math.round(Number(n)||0).toLocaleString('vi-VN') + ' ₫'; }
 function num(n, d){ return (Number(n)||0).toLocaleString('vi-VN', {maximumFractionDigits: d == null ? 2 : d}); }
+function payoutTaxLabel(rates, fallback){
+  var rr = Array.from(new Set(rates.map(function(r){ return r == null ? Number(fallback) : Number(r); })));
+  return rr.length > 1 ? 'theo tháng nhận' : num(rr.length ? rr[0] : fallback) + '%';
+}
 function pct(n){ return (Number(n)||0).toFixed(2) + '%'; }
 function cls(n){ return n > 0 ? 'pos' : (n < 0 ? 'neg' : ''); }
 function toast(m, type){

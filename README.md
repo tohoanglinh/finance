@@ -68,7 +68,7 @@ Dữ liệu nằm trong các trang tính `TietKiem`, `GiaoDichDauTu`, `GiaHienTa
 - Tiền gửi không kỳ hạn: chỉ lưu số dư hiện tại, bạn cập nhật thủ công bằng nút "Cập nhật số dư". Lãi suất là tùy chọn, chỉ dùng để ước tính (gốc × lãi suất × số ngày / 365 từ lần cập nhật gần nhất) và không cộng vào số dư.
 - Có kỳ hạn, lãi cuối kỳ: lãi = gốc × lãi suất × số tháng / 12.
 - Có kỳ hạn, lãi hằng tháng: mỗi tháng = gốc × lãi suất / 12.
-- Lịch tiền dự kiến nhận: ứng dụng sử dụng tỷ lệ khấu trừ lãi tiết kiệm theo tham số `savingsTaxRate`. Đây là giá trị cấu hình dùng để ước tính, không phải kết luận về nghĩa vụ thuế. Lãi ước tính đã nhận được xác định theo ngày thanh toán, không phải dữ liệu đối soát ngân hàng.
+- Lịch tiền dự kiến nhận: ứng dụng sử dụng tỷ lệ khấu trừ lãi tiết kiệm theo tham số `savingsTaxRate` có hiệu lực trong tháng đến hạn nhận lãi (kể cả giai đoạn cấu hình riêng). Đây là giá trị cấu hình dùng để ước tính, không phải kết luận về nghĩa vụ thuế. Lãi ước tính đã nhận được xác định theo ngày thanh toán, không phải dữ liệu đối soát ngân hàng.
 - Đầu tư: giá vốn bình quân gia quyền (gồm phí mua); thuế bán 0,1% tự tính theo loại tài sản (sửa ở CauHinh).
 - Mã loại trừ: tham số `excludeSymbols` (mặc định `NXPI`, cổ phiếu RSU) liệt kê các mã không cộng vào giá trị danh mục, lãi/lỗ và tổng tài sản; mã vẫn hiện trong bảng danh mục và vẫn tính giá vốn, lãi/lỗ riêng. Sửa trong sheet `CauHinh` hoặc thêm giai đoạn.
 - Lương: tính thu nhập trước thuế, bảo hiểm (gross) và thu nhập thực nhận (net) theo các tham số thuế và bảo hiểm có hiệu lực trong tháng; các giá trị mặc định có thể điều chỉnh.

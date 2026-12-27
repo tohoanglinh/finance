@@ -5,7 +5,7 @@ function ladLabel(m){ return m.slice(5) + '/' + m.slice(2, 4); }
 function ladDM(d){ return d.slice(8, 10) + '/' + d.slice(5, 7); }
 function drawLadder(){
   var box = $('savLadder'); if (!box) return;
-  var cur = S.today.slice(0, 7), lg = S.dashboard.ladder || { taxRate: 5, events: [] }, keep = 1 - (Number(lg.taxRate) || 0) / 100;
+  var cur = S.today.slice(0, 7), lg = S.dashboard.ladder || { taxRate: 5, events: [] };
   var items = termSavings().filter(function(s){ return s.status !== 'closed' && s.calc && s.calc.maturityDate; });
   var h = '<div class="row" style="margin:0 0 8px"><h3 style="margin:0">Lịch đáo hạn và lãi dự kiến nhận</h3><div class="seg">' +
     [[12, '12 tháng'], [24, '24 tháng'], [0, 'Tất cả']].map(function(o){
@@ -26,8 +26,10 @@ function drawLadder(){
     // Sổ đã đến hạn nhưng chưa tất toán
     items.forEach(function(s){
       if (!s.calc.matured) return;
-      var p = Number(s.principal) || 0, i = s.type === 'TERM_END' ? Math.round((Number(s.calc.totalInterest) || 0) * keep) : 0;
-      bk.over.p += p; bk.over.iE += i; bk.over.list.push({ name: s.name, date: s.calc.maturityDate, kind: 'over', p: p, i: i });
+      var rate = lg.overdueRates && lg.overdueRates[s.calc.maturityDate];
+      if (rate == null) rate = lg.taxRate;
+      var p = Number(s.principal) || 0, i = s.type === 'TERM_END' ? Math.round((Number(s.calc.totalInterest) || 0) * (1 - rate / 100)) : 0;
+      bk.over.p += p; bk.over.iE += i; bk.over.list.push({ name: s.name, date: s.calc.maturityDate, kind: 'over', p: p, i: i, taxRate: rate });
     });
     // Các khoản sẽ nhận (lãi đã trừ thuế khấu trừ, gốc hoàn lại khi đáo hạn)
     lg.events.forEach(function(e){
@@ -35,7 +37,7 @@ function drawLadder(){
       if (!sl){ if (e.kind === 'maturity') beyond++; return; }
       var p = Number(e.principal) || 0, i = Number(e.interest) || 0;
       if (e.kind === 'maturity'){ sl.p += p; sl.iE += i; } else sl.iM += i;
-      sl.list.push({ name: e.name, date: e.date, kind: e.kind, p: p, i: i });
+      sl.list.push({ name: e.name, date: e.date, kind: e.kind, p: p, i: i, taxRate: e.taxRate });
     });
     if (!bk.over.list.length) keys.shift();
     keys.forEach(function(k){ bk[k].list.sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); });
@@ -52,15 +54,16 @@ function drawLadder(){
     days.sort(function(a, b){ return (a.over === b.over ? 0 : a.over ? -1 : 1) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0); });
     var interestOnlyDays = days.filter(function(d){ return !d.over && d.p === 0 && d.i > 0; }).length;
 
-    var sumP = 0, sumI = 0, peak = null;
+    var sumP = 0, sumI = 0, peak = null, rates = [];
     keys.forEach(function(k){
       var t = bk[k].p + bk[k].iE + bk[k].iM; sumP += bk[k].p; sumI += bk[k].iE + bk[k].iM;
+      bk[k].list.forEach(function(x){ rates.push(x.taxRate); });
       if (t > 0 && (!peak || t > bk[peak].p + bk[peak].iE + bk[peak].iM)) peak = k;
     });
     var peakT = peak ? bk[peak].p + bk[peak].iE + bk[peak].iM : 0;
     h += '<div class="sc-stats">' +
       '<div><div class="sub">Tổng sẽ nhận trong khoảng này</div><div class="v">' + vnd(sumP + sumI) + '</div><div class="sub">Gốc ' + vnd(sumP) + '</div></div>' +
-      '<div><div class="sub">Trong đó lãi (sau khấu trừ ' + num(lg.taxRate) + '%)</div><div class="v pos">' + vnd(sumI) + '</div></div>' +
+      '<div><div class="sub">Trong đó lãi (sau khấu trừ ' + payoutTaxLabel(rates, lg.taxRate) + ')</div><div class="v pos">' + vnd(sumI) + '</div></div>' +
       '<div><div class="sub">Số ngày chỉ nhận lãi (không có gốc)</div><div class="v">' + interestOnlyDays + '</div></div>' +
       '<div><div class="sub">Tháng nhận nhiều nhất</div><div class="v">' + (peak ? (peak === 'over' ? 'Đã đến hạn' : esc(ladLabel(peak))) : '—') + '</div>' +
         (peak ? '<div class="sub">' + vnd(peakT) + '</div>' : '') + '</div></div>';
@@ -116,7 +119,7 @@ function drawLadder(){
         }).join('') + '</tbody></table></div>' +
           '<div class="sub" style="margin-top:6px">Ngày ' + (days.length ? from + 1 : 0) + '–' + (from + slice.length) + ' / ' + days.length + ' ngày có tiền về</div>' + pagerHtml(LAD.page, pages, 'data-lp');
       }
-      h += '<div class="sub" style="margin-top:6px">Lãi đã trừ khoản khấu trừ theo cấu hình ' + num(lg.taxRate) + '% (bằng với thẻ "Tiền dự kiến nhận"). Sổ trả lãi hằng tháng có các kỳ chỉ nhận lãi; tiền gốc được hoàn trả khi đáo hạn.' + (beyond ? ' Còn ' + beyond + ' sổ đáo hạn sau khoảng này.' : '') + '</div>';
+      h += '<div class="sub" style="margin-top:6px">Lãi đã trừ khoản khấu trừ theo cấu hình của tháng đến hạn (bằng với thẻ "Tiền dự kiến nhận"). Sổ trả lãi hằng tháng có các kỳ chỉ nhận lãi; tiền gốc được hoàn trả khi đáo hạn.' + (beyond ? ' Còn ' + beyond + ' sổ đáo hạn sau khoảng này.' : '') + '</div>';
     }
   }
   box.innerHTML = h;
@@ -135,7 +138,7 @@ function drawLadder(){
 function rSav(){
   var h = '<div id="savDemand"></div>';
   h += '<div class="row"><h2>Sổ tiết kiệm có kỳ hạn</h2><button class="btn" data-act="add" data-ent="savings">+ Thêm sổ</button></div>';
-  h += '<div class="note">Lãi cuối kỳ ước tính: gốc × lãi suất năm × số tháng / 12. Lãi trả hằng tháng ước tính: gốc × lãi suất năm / 12. Lãi trong bảng chưa trừ khoản khấu trừ theo cấu hình; lịch tiền dự kiến nhận áp dụng tỷ lệ savingsTaxRate. Số liệu chỉ là ước tính, không xác nhận tiền đã nhận.</div>';
+  h += '<div class="note">Lãi cuối kỳ ước tính: gốc × lãi suất năm × số tháng / 12. Lãi trả hằng tháng ước tính: gốc × lãi suất năm / 12. Lãi trong bảng chưa trừ khoản khấu trừ theo cấu hình; lịch tiền dự kiến nhận áp dụng tỷ lệ savingsTaxRate của tháng đến hạn nhận lãi. Số liệu chỉ là ước tính, không xác nhận tiền đã nhận.</div>';
   h += '<div class="card" id="savLadder" style="margin-bottom:14px"></div>';
   var sortOpts = '<option value="">Thứ tự gốc (mặc định)</option>' + SAV_COLS.concat(SAV_EXTRA_SORT).map(function(c){ return '<option value="' + c.k + '">' + esc(c.l) + '</option>'; }).join('');
   h += '<div class="toolbar">' +

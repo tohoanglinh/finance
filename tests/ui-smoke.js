@@ -19,7 +19,7 @@ const data = {
   tx:[{id:'DT-001',date:'2026-02-02',symbol:'DEMO',assetType:'STOCK',side:'BUY',qty:1000,price:100000,fee:20000,currency:'VND'}],
   price:[{symbol:'DEMO',price:125000,updated:'2026-12-26'}],
   salary:Array.from({length:12},(_,i)=>({id:'LG-'+i,month:'2026-'+String(i+1).padStart(2,'0'),base:i<6?40000000:44000000,bonus:i===11?5000000:0,dependents:1})),
-  period:[{id:'AD-001',from:'2026-07',key:'capSocial',value:'50600000'},{id:'AD-002',from:'2026-01',to:'2026-06',key:'capSocial',value:'46800000',note:'Giai đoạn thử nghiệm'}],
+  period:[{id:'AD-001',from:'2026-07',key:'capSocial',value:'50600000'},{id:'AD-002',from:'2026-01',to:'2026-06',key:'capSocial',value:'46800000',note:'Giai đoạn thử nghiệm'},{id:'AD-003',from:'2027-01',to:'2027-01',key:'savingsTaxRate',value:'0'}],
   expense:[{id:'CT-001',name:'Nhà ở',amount:12000000,status:'active',from:'2026-01'},{id:'CT-002',name:'Utility',amount:8000000,status:'active',from:'2026-01'},{id:'CT-003',name:'Others',amount:1000000,status:'active',from:'2026-01'}],
   spend:[{id:'TC-001',month:'2026-12',name:'Nhà ở',amount:11000000}]
 };
@@ -59,6 +59,11 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
       page.on('pageerror',e=>errors.push(e.message));
       await page.setContent(html);
       await page.waitForSelector('.hero .big');
+      // January payouts use the dated zero estimate; expanding to February mixes rates.
+      assert.match(await page.locator('#incBody').innerText(), /sau khấu trừ 0%/);
+      await page.locator('#incBox [data-id="60"]').click();
+      assert.match(await page.locator('#incBody').innerText(), /sau khấu trừ theo tháng nhận/);
+      await page.locator('#incBox [data-id="30"]').click();
       for(const tab of ['dash','sav','inv','spend','sal','ai','cfg']){
         await page.locator('nav button[data-t="'+tab+'"]').click();
         await page.waitForSelector('#t-'+tab+'.on');
@@ -107,6 +112,7 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
           assert.ok(scroll.max>0&&scroll.moved>0,`${width}px settings table cannot scroll horizontally`);
           assert.ok(scroll.delta<=2,`${width}px first column not sticky: ${JSON.stringify(scroll)}`);
         }
+        if(tab==='sav') assert.match(await page.locator('#savLadder').innerText(), /sau khấu trừ theo tháng nhận/);
         const visible=await page.locator('#t-'+tab).innerText();
         const terminology={sav:['Lãi tích lũy ước tính'],inv:['Lãi/lỗ đã thực hiện','Lãi/lỗ chưa thực hiện'],spend:['Utility','Others','Chi thực tế'],sal:['Thu nhập'],ai:['tên khoản chi']};
         for(const label of terminology[tab]||[]) assert.ok(visible.includes(label),`${width}px ${tab} missing ${label}`);
