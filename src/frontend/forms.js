@@ -72,27 +72,50 @@ var FORMS = {
 $('dlg').addEventListener('click', function(e){ if (e.target === $('dlg')) $('dlg').close(); });
 function listOf(ent){ return ent === 'expense' ? S.expenses : ent === 'savings' ? S.savings : ent === 'tx' ? S.tx : ent === 'salary' ? S.salary : ent === 'period' ? S.periods : S.prices; }
 // Ô Mã dạng combobox: bấm vào ô hoặc nút ▾ để xổ danh sách mã đã có, gõ để lọc, vẫn nhập được mã mới
+// Hiển thị tên chính thức của chứng chỉ quỹ, giữ nguyên mã lưu để không tách danh mục hay giá vốn.
+function normalizedAssetSymbol(symbol){return String(symbol || '').trim().toUpperCase();}
+function hasVcbfLegacyFund(){
+  return !!S && ((S.tx || []).some(function(t){return normalizedAssetSymbol(t.symbol)==='VCBF' && t.assetType==='FUND';}) ||
+    (S.prices || []).some(function(r){return normalizedAssetSymbol(r.symbol)==='VCBF' && r.auto==='NAV:VCBF-BCF';}));
+}
+function hasVcbfCanonicalSymbol(){
+  return !!S && (S.tx || []).concat(S.prices || []).some(function(t){return normalizedAssetSymbol(t.symbol)==='VCBF-BCF';});
+}
+function displayAssetSymbol(symbol, assetType){
+  return normalizedAssetSymbol(symbol)==='VCBF' && (assetType==='FUND' || (assetType==null && hasVcbfLegacyFund())) ? 'VCBF-BCF' : symbol;
+}
+function assetSymbolListLabel(symbol){
+  var label = displayAssetSymbol(symbol);
+  return label !== symbol && hasVcbfCanonicalSymbol() ? label + ' (mã lưu VCBF)' : label;
+}
+function resolveAssetSymbolInput(symbol, ent, assetType, prior, selected){
+  var s=normalizedAssetSymbol(symbol);
+  if (s !== 'VCBF-BCF' || (ent==='tx' && assetType!=='FUND')) return s;
+  if (selected==='VCBF' || selected==='VCBF-BCF') return selected;
+  if (normalizedAssetSymbol(prior)==='VCBF' && hasVcbfLegacyFund()) return 'VCBF';
+  return hasVcbfLegacyFund() && !hasVcbfCanonicalSymbol() ? 'VCBF' : s;
+}
 function initSymbolCombo(form){
   var cb = form.querySelector('.cb'); if (!cb) return;
   var inp = cb.querySelector('input'), list = cb.querySelector('.cbl'), btn = cb.querySelector('.cbtn');
   var syms = knownSymbols();
   function draw(filter){
     var f = String(filter || '').toUpperCase().trim();
-    var items = syms.filter(function(x){ return !f || x.indexOf(f) >= 0; });
-    list.innerHTML = items.length ? items.map(function(x){ return '<div class="cbi" data-v="' + esc(x) + '">' + esc(x) + '</div>'; }).join('')
+    var items = syms.filter(function(x){ return !f || x.indexOf(f) >= 0 || normalizedAssetSymbol(displayAssetSymbol(x)).indexOf(f) >= 0; });
+    list.innerHTML = items.length ? items.map(function(x){ return '<div class="cbi" data-v="' + esc(x) + '">' + esc(assetSymbolListLabel(x)) + '</div>'; }).join('')
       : '<div class="cbe">' + (syms.length ? 'Không tìm thấy mã phù hợp. Nhập mã mới nếu cần.' : 'Chưa có mã tài sản. Nhập mã mới.') + '</div>';
   }
   function open(filter){ draw(filter); list.hidden = false; }
   function close(){ list.hidden = true; }
   inp.addEventListener('focus', function(){ open(''); });
   inp.addEventListener('click', function(){ if (list.hidden) open(''); });
-  inp.addEventListener('input', function(){ open(inp.value); });
+  inp.addEventListener('input', function(){ delete inp.dataset.selectedSymbol; open(inp.value); });
   inp.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !list.hidden){ e.stopPropagation(); e.preventDefault(); close(); } });
   btn.addEventListener('click', function(){ if (list.hidden){ open(''); inp.focus(); } else close(); });
   list.addEventListener('mousedown', function(e){ e.preventDefault(); });
   list.addEventListener('click', function(e){
     var it = e.target.closest('.cbi'); if (!it) return;
-    inp.value = it.getAttribute('data-v'); close();
+    inp.dataset.selectedSymbol = it.getAttribute('data-v'); inp.value = displayAssetSymbol(inp.dataset.selectedSymbol); close();
     inp.dispatchEvent(new Event('change', {bubbles: true}));
   });
   document.addEventListener('mousedown', function h(e){
@@ -124,6 +147,7 @@ function openForm(ent, key, preset){
     f.fields.forEach(function(x){
       if (x.hideIf && x.hideIf(rec)) return;
       var v = rec[x.k] == null ? '' : rec[x.k];
+      if (x.k === 'symbol' && (ent === 'tx' || ent === 'price')) v = displayAssetSymbol(v, ent==='tx' ? rec.assetType : null);
       h += '<label for="field-' + x.k + '">' + esc(typeof x.l === 'function' ? x.l(rec) : x.l) + '</label>';
       if (x.t === 'select'){
         var oo = typeof x.o === 'function' ? x.o() : x.o;
@@ -175,7 +199,12 @@ function openForm(ent, key, preset){
     };
   }
   function collect(){
-    [].forEach.call(document.querySelectorAll('#f [data-k]'), function(el){ rec[el.dataset.k] = el.value; });
+    var priorSymbol=rec.symbol, selected='';
+    [].forEach.call(document.querySelectorAll('#f [data-k]'), function(el){
+      rec[el.dataset.k] = el.value;
+      if (el.dataset.k==='symbol') selected=el.dataset.selectedSymbol || '';
+    });
+    if (ent==='tx' || ent==='price') rec.symbol=resolveAssetSymbolInput(rec.symbol,ent,rec.assetType,priorSymbol,selected);
   }
   build();
   $('dlg').showModal();
@@ -184,7 +213,7 @@ function openForm(ent, key, preset){
 function reportRefresh(r){
   var fail = (r.results || []).filter(function(x){ return !x.ok; });
   if (r.updated) ok('Đã cập nhật giá tự động ' + r.updated + ' mã');
-  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Giá hiện có được giữ nguyên.', 'warn');
+  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return displayAssetSymbol(x.symbol) + ' — ' + (x.error || ''); }).join('; ') + '. Giá hiện có được giữ nguyên.', 'warn');
   if (r.busy) { toast('Đang cập nhật giá tự động. Hãy thử lại sau vài giây.', 'info'); return; }
   if (!r.updated && !fail.length) {
     if ((r.results || []).some(function(x){return x.unchanged;})) toast('NAV đã lưu là kỳ định giá mới nhất từ nguồn.', 'info');
@@ -192,7 +221,7 @@ function reportRefresh(r){
   }
 }
 function isSupportedFundNav(p){
-  return p && p.assetType === 'FUND' && ['DCDE','VCBF-BCF'].indexOf(String(p.symbol).trim().toUpperCase()) >= 0;
+  return p && p.assetType === 'FUND' && ['DCDE','VCBF-BCF','VCBF'].indexOf(String(p.symbol).trim().toUpperCase()) >= 0;
 }
 function refreshPricesUi(btn,navSymbol){
   var syms = (S.portfolio.positions || []).filter(isSupportedFundNav).map(function(p){return p.symbol;});

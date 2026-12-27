@@ -38,3 +38,19 @@ test('descriptions distinguish estimated interest, portfolio results and AI disc
     assert.ok(html.includes(label),label);
   }
 });
+test('legacy VCBF fund displays VCBF-BCF but forms keep the original storage key',()=>{
+  const c=frontend();
+  c.S={tx:[{symbol:'VCBF',assetType:'FUND'}],prices:[{symbol:'VCBF'}]};
+  assert.equal(c.displayAssetSymbol('VCBF','FUND'),'VCBF-BCF');
+  assert.equal(c.displayAssetSymbol('VCBF','STOCK'),'VCBF');
+  assert.equal(c.assetSymbolListLabel('VCBF'),'VCBF-BCF');
+  assert.equal(c.resolveAssetSymbolInput('VCBF-BCF','tx','FUND','VCBF',''),'VCBF');
+  assert.equal(c.resolveAssetSymbolInput('VCBF-BCF','tx','FUND','',''),'VCBF');
+  assert.equal(c.resolveAssetSymbolInput('VCBF-BCF','price',null,'VCBF',''),'VCBF');
+  assert.equal(c.isSupportedFundNav({symbol:'VCBF',assetType:'FUND'}),true);
+  c.S.tx.push({symbol:'VCBF-BCF',assetType:'FUND'});
+  assert.match(c.assetSymbolListLabel('VCBF'),/mã lưu VCBF/);
+  assert.equal(c.resolveAssetSymbolInput('VCBF-BCF','tx','FUND','',''),'VCBF-BCF');
+  assert.equal(c.resolveAssetSymbolInput('VCBF-BCF','tx','FUND','VCBF',''),'VCBF');
+  assert.equal(c.resolveAssetSymbolInput('VCBF-BCF','tx','FUND','VCBF','VCBF-BCF'),'VCBF-BCF');
+});

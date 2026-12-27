@@ -563,27 +563,50 @@ var FORMS = {
 $('dlg').addEventListener('click', function(e){ if (e.target === $('dlg')) $('dlg').close(); });
 function listOf(ent){ return ent === 'expense' ? S.expenses : ent === 'savings' ? S.savings : ent === 'tx' ? S.tx : ent === 'salary' ? S.salary : ent === 'period' ? S.periods : S.prices; }
 // Ô Mã dạng combobox: bấm vào ô hoặc nút ▾ để xổ danh sách mã đã có, gõ để lọc, vẫn nhập được mã mới
+// Hiển thị tên chính thức của chứng chỉ quỹ, giữ nguyên mã lưu để không tách danh mục hay giá vốn.
+function normalizedAssetSymbol(symbol){return String(symbol || '').trim().toUpperCase();}
+function hasVcbfLegacyFund(){
+  return !!S && ((S.tx || []).some(function(t){return normalizedAssetSymbol(t.symbol)==='VCBF' && t.assetType==='FUND';}) ||
+    (S.prices || []).some(function(r){return normalizedAssetSymbol(r.symbol)==='VCBF' && r.auto==='NAV:VCBF-BCF';}));
+}
+function hasVcbfCanonicalSymbol(){
+  return !!S && (S.tx || []).concat(S.prices || []).some(function(t){return normalizedAssetSymbol(t.symbol)==='VCBF-BCF';});
+}
+function displayAssetSymbol(symbol, assetType){
+  return normalizedAssetSymbol(symbol)==='VCBF' && (assetType==='FUND' || (assetType==null && hasVcbfLegacyFund())) ? 'VCBF-BCF' : symbol;
+}
+function assetSymbolListLabel(symbol){
+  var label = displayAssetSymbol(symbol);
+  return label !== symbol && hasVcbfCanonicalSymbol() ? label + ' (mã lưu VCBF)' : label;
+}
+function resolveAssetSymbolInput(symbol, ent, assetType, prior, selected){
+  var s=normalizedAssetSymbol(symbol);
+  if (s !== 'VCBF-BCF' || (ent==='tx' && assetType!=='FUND')) return s;
+  if (selected==='VCBF' || selected==='VCBF-BCF') return selected;
+  if (normalizedAssetSymbol(prior)==='VCBF' && hasVcbfLegacyFund()) return 'VCBF';
+  return hasVcbfLegacyFund() && !hasVcbfCanonicalSymbol() ? 'VCBF' : s;
+}
 function initSymbolCombo(form){
   var cb = form.querySelector('.cb'); if (!cb) return;
   var inp = cb.querySelector('input'), list = cb.querySelector('.cbl'), btn = cb.querySelector('.cbtn');
   var syms = knownSymbols();
   function draw(filter){
     var f = String(filter || '').toUpperCase().trim();
-    var items = syms.filter(function(x){ return !f || x.indexOf(f) >= 0; });
-    list.innerHTML = items.length ? items.map(function(x){ return '<div class="cbi" data-v="' + esc(x) + '">' + esc(x) + '</div>'; }).join('')
+    var items = syms.filter(function(x){ return !f || x.indexOf(f) >= 0 || normalizedAssetSymbol(displayAssetSymbol(x)).indexOf(f) >= 0; });
+    list.innerHTML = items.length ? items.map(function(x){ return '<div class="cbi" data-v="' + esc(x) + '">' + esc(assetSymbolListLabel(x)) + '</div>'; }).join('')
       : '<div class="cbe">' + (syms.length ? 'Không tìm thấy mã phù hợp. Nhập mã mới nếu cần.' : 'Chưa có mã tài sản. Nhập mã mới.') + '</div>';
   }
   function open(filter){ draw(filter); list.hidden = false; }
   function close(){ list.hidden = true; }
   inp.addEventListener('focus', function(){ open(''); });
   inp.addEventListener('click', function(){ if (list.hidden) open(''); });
-  inp.addEventListener('input', function(){ open(inp.value); });
+  inp.addEventListener('input', function(){ delete inp.dataset.selectedSymbol; open(inp.value); });
   inp.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !list.hidden){ e.stopPropagation(); e.preventDefault(); close(); } });
   btn.addEventListener('click', function(){ if (list.hidden){ open(''); inp.focus(); } else close(); });
   list.addEventListener('mousedown', function(e){ e.preventDefault(); });
   list.addEventListener('click', function(e){
     var it = e.target.closest('.cbi'); if (!it) return;
-    inp.value = it.getAttribute('data-v'); close();
+    inp.dataset.selectedSymbol = it.getAttribute('data-v'); inp.value = displayAssetSymbol(inp.dataset.selectedSymbol); close();
     inp.dispatchEvent(new Event('change', {bubbles: true}));
   });
   document.addEventListener('mousedown', function h(e){
@@ -615,6 +638,7 @@ function openForm(ent, key, preset){
     f.fields.forEach(function(x){
       if (x.hideIf && x.hideIf(rec)) return;
       var v = rec[x.k] == null ? '' : rec[x.k];
+      if (x.k === 'symbol' && (ent === 'tx' || ent === 'price')) v = displayAssetSymbol(v, ent==='tx' ? rec.assetType : null);
       h += '<label for="field-' + x.k + '">' + esc(typeof x.l === 'function' ? x.l(rec) : x.l) + '</label>';
       if (x.t === 'select'){
         var oo = typeof x.o === 'function' ? x.o() : x.o;
@@ -666,7 +690,12 @@ function openForm(ent, key, preset){
     };
   }
   function collect(){
-    [].forEach.call(document.querySelectorAll('#f [data-k]'), function(el){ rec[el.dataset.k] = el.value; });
+    var priorSymbol=rec.symbol, selected='';
+    [].forEach.call(document.querySelectorAll('#f [data-k]'), function(el){
+      rec[el.dataset.k] = el.value;
+      if (el.dataset.k==='symbol') selected=el.dataset.selectedSymbol || '';
+    });
+    if (ent==='tx' || ent==='price') rec.symbol=resolveAssetSymbolInput(rec.symbol,ent,rec.assetType,priorSymbol,selected);
   }
   build();
   $('dlg').showModal();
@@ -675,7 +704,7 @@ function openForm(ent, key, preset){
 function reportRefresh(r){
   var fail = (r.results || []).filter(function(x){ return !x.ok; });
   if (r.updated) ok('Đã cập nhật giá tự động ' + r.updated + ' mã');
-  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return x.symbol + ' — ' + (x.error || ''); }).join('; ') + '. Giá hiện có được giữ nguyên.', 'warn');
+  if (fail.length) toast('Không lấy được giá tự động: ' + fail.map(function(x){ return displayAssetSymbol(x.symbol) + ' — ' + (x.error || ''); }).join('; ') + '. Giá hiện có được giữ nguyên.', 'warn');
   if (r.busy) { toast('Đang cập nhật giá tự động. Hãy thử lại sau vài giây.', 'info'); return; }
   if (!r.updated && !fail.length) {
     if ((r.results || []).some(function(x){return x.unchanged;})) toast('NAV đã lưu là kỳ định giá mới nhất từ nguồn.', 'info');
@@ -683,7 +712,7 @@ function reportRefresh(r){
   }
 }
 function isSupportedFundNav(p){
-  return p && p.assetType === 'FUND' && ['DCDE','VCBF-BCF'].indexOf(String(p.symbol).trim().toUpperCase()) >= 0;
+  return p && p.assetType === 'FUND' && ['DCDE','VCBF-BCF','VCBF'].indexOf(String(p.symbol).trim().toUpperCase()) >= 0;
 }
 function refreshPricesUi(btn,navSymbol){
   var syms = (S.portfolio.positions || []).filter(isSupportedFundNav).map(function(p){return p.symbol;});
@@ -1690,9 +1719,9 @@ function rInv(){
       var pr = S.prices.filter(function(x){ return String(x.symbol).trim().toUpperCase() === p.symbol; })[0];
       var navHtml = p.priceSource === 'nav' ? num(p.price,2) + ' ₫<div class="sub">NAV ' + esc(p.priceUpdated) + ' · ' + esc(p.navSource) + '</div>' : '';
       var navBtn = isSupportedFundNav(p) ? '<button class="lnk" data-act="navprice" data-key="' + esc(p.symbol) + '">NAV</button>' : '';
-      h += '<tr><td><b>' + esc(p.symbol) + '</b>' + (p.excluded ? ' <span class="badge x" title="Mã này không được cộng vào giá trị danh mục hoặc tổng tài sản (cấu hình excludeSymbols)">Không tính vào tổng</span>' : '') + (p.mixedCurrency ? ' <span class="badge o" title="Mã này có giao dịch bằng nhiều loại tiền nên giá vốn và lãi/lỗ chỉ hiển thị bằng ₫">nhiều loại tiền</span>' : '') + '</td><td>' + esc(ASSET_LABEL[p.assetType] || p.assetType) + '</td><td class="n">' + num(p.qty, 4) + '</td><td class="n">' + posMoney(p, p.avgCostN, p.avgCost) + '</td><td class="n">' + (navHtml || posMoney(p, p.priceN, p.price)) + (p.priceSource === 'lastTrade' ? ' <span class="badge o" title="Chưa nhập giá hiện tại, đang dùng giá giao dịch gần nhất">*</span>' : (p.priceSource === 'auto' ? ' <span class="badge g" title="Giá tự động từ Google Finance' + (p.priceUpdated ? ', cập nhật ' + esc(p.priceUpdated) : '') + '">⚡</span>' : '')) + '</td><td class="n">' + posMoney(p, p.priceN != null ? p.valueN : null, p.value) + '</td><td class="n ' + cls(p.unrealized) + '">' + posMoney(p, p.unrealizedN, p.unrealized) + '</td><td class="n ' + cls(p.unrealizedPct) + '">' + pct(p.unrealizedPct) + '</td><td>' + navBtn + (pr ? '<button class="lnk" data-act="edit" data-ent="price" data-key="' + esc(pr.symbol) + '">Sửa giá</button><button class="lnk del" data-act="del" data-ent="price" data-key="' + esc(pr.symbol) + '">Xóa giá</button>' : navBtn ? '' : '<button class="lnk" data-act="autoprice" data-key="' + esc(p.symbol) + '">Giá tự động</button>') + '</td></tr>';
+      h += '<tr><td><b>' + esc(displayAssetSymbol(p.symbol,p.assetType)) + '</b>' + (p.excluded ? ' <span class="badge x" title="Mã này không được cộng vào giá trị danh mục hoặc tổng tài sản (cấu hình excludeSymbols)">Không tính vào tổng</span>' : '') + (p.mixedCurrency ? ' <span class="badge o" title="Mã này có giao dịch bằng nhiều loại tiền nên giá vốn và lãi/lỗ chỉ hiển thị bằng ₫">nhiều loại tiền</span>' : '') + '</td><td>' + esc(ASSET_LABEL[p.assetType] || p.assetType) + '</td><td class="n">' + num(p.qty, 4) + '</td><td class="n">' + posMoney(p, p.avgCostN, p.avgCost) + '</td><td class="n">' + (navHtml || posMoney(p, p.priceN, p.price)) + (p.priceSource === 'lastTrade' ? ' <span class="badge o" title="Chưa nhập giá hiện tại, đang dùng giá giao dịch gần nhất">*</span>' : (p.priceSource === 'auto' ? ' <span class="badge g" title="Giá tự động từ Google Finance' + (p.priceUpdated ? ', cập nhật ' + esc(p.priceUpdated) : '') + '">⚡</span>' : '')) + '</td><td class="n">' + posMoney(p, p.priceN != null ? p.valueN : null, p.value) + '</td><td class="n ' + cls(p.unrealized) + '">' + posMoney(p, p.unrealizedN, p.unrealized) + '</td><td class="n ' + cls(p.unrealizedPct) + '">' + pct(p.unrealizedPct) + '</td><td>' + navBtn + (pr ? '<button class="lnk" data-act="edit" data-ent="price" data-key="' + esc(pr.symbol) + '">Sửa giá</button><button class="lnk del" data-act="del" data-ent="price" data-key="' + esc(pr.symbol) + '">Xóa giá</button>' : navBtn ? '' : '<button class="lnk" data-act="autoprice" data-key="' + esc(p.symbol) + '">Giá tự động</button>') + '</td></tr>';
     });
-    h += '</tbody></table></div><div class="sub" style="margin:6px 0 0">* Chưa nhập giá hiện tại, đang dùng giá giao dịch gần nhất. ⚡ = giá tự động từ Google Finance (chậm khoảng 15-20 phút). NAV = giá trị tài sản ròng mỗi chứng chỉ quỹ theo kỳ định giá công bố, không phải giá khớp lệnh tức thời. Bấm Lấy giá tự động hoặc NAV để lấy giá DCDE/VCBF-BCF; khi lỗi giữ nguyên giá cũ. Giá vốn bình quân gia quyền đã gồm phí mua.' + (P.positions.some(function(p){ return p.excluded; }) ? ' Các mã gắn nhãn "Không tính vào tổng" (đổi ở tham số excludeSymbols) vẫn hiện ở bảng này nhưng không cộng vào giá trị danh mục, lãi/lỗ và tổng tài sản.' : '') + '</div>';
+    h += '</tbody></table></div><div class="sub" style="margin:6px 0 0">* Chưa nhập giá hiện tại, đang dùng giá giao dịch gần nhất. ⚡ = giá tự động từ Google Finance (chậm khoảng 15-20 phút). NAV = giá trị tài sản ròng mỗi chứng chỉ quỹ theo kỳ định giá công bố, không phải giá khớp lệnh tức thời. Bấm Lấy giá tự động hoặc NAV để lấy giá DCDE/VCBF-BCF (mã VCBF cũ được giữ nguyên trong dữ liệu); khi lỗi giữ nguyên giá cũ. Giá vốn bình quân gia quyền đã gồm phí mua.' + (P.positions.some(function(p){ return p.excluded; }) ? ' Các mã gắn nhãn "Không tính vào tổng" (đổi ở tham số excludeSymbols) vẫn hiện ở bảng này nhưng không cộng vào giá trị danh mục, lãi/lỗ và tổng tài sản.' : '') + '</div>';
   }
   h += '<div class="row" style="margin-top:20px"><h2>Lịch sử giao dịch</h2></div>';
   if (!S.tx.length) h += '<div class="empty">Chưa có giao dịch.</div>';

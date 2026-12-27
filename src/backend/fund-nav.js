@@ -1,14 +1,16 @@
 // NAV quỹ mở: chỉ hai mã đã xác định, nguồn cố định, không gửi danh mục hay khóa AI.
 const FUND_NAV_SOURCES = {
-  DCDE: {url:'https://dautu.dragoncapital.com.vn/bang-gia-chung-chi-quy', name:'Dragon Capital'},
-  'VCBF-BCF': {url:'https://cafef.vn/du-lieu/chung-chi-quy/vcbf-bcf.chn', name:'CafeF'}
+  DCDE: {ticker:'DCDE',url:'https://dautu.dragoncapital.com.vn/bang-gia-chung-chi-quy', name:'Dragon Capital'},
+  'VCBF-BCF': {ticker:'VCBF-BCF',url:'https://cafef.vn/du-lieu/chung-chi-quy/vcbf-bcf.chn', name:'CafeF'}
 };
+// Mã lưu cũ VCBF đã được xác nhận là VCBF-BCF. Không đổi mã giao dịch hay gộp bản ghi.
+FUND_NAV_SOURCES.VCBF = FUND_NAV_SOURCES['VCBF-BCF'];
 function fundNavSymbol_(symbol) {
   const s = String(symbol || '').trim().toUpperCase();
   return Object.prototype.hasOwnProperty.call(FUND_NAV_SOURCES, s) ? s : '';
 }
 function isFundNavMarker_(auto) { return /^NAV:/i.test(String(auto || '').trim()); }
-function fundNavMarker_(symbol) { return 'NAV:' + symbol; }
+function fundNavMarker_(symbol) { return 'NAV:' + FUND_NAV_SOURCES[symbol].ticker; }
 function fundNavSource_(symbol, auto) {
   const s = fundNavSymbol_(symbol);
   return s && String(auto || '').trim() === fundNavMarker_(s) ? FUND_NAV_SOURCES[s] : null;
@@ -69,7 +71,7 @@ function fetchFundNav_(symbol, today) {
     if (response.getResponseCode() !== 200) throw new Error('HTTP');
     const html = response.getContentText();
     if (html.length > 2000000) throw new Error('size');
-    const quote = s === 'DCDE' ? parseDragonNav_(html, s) : parseCafeFundNav_(html, s);
+    const quote = s === 'DCDE' ? parseDragonNav_(html, s) : parseCafeFundNav_(html, source.ticker);
     return validateFundNavQuote_(quote, today);
   } catch (e) {
     // Không trả nội dung HTML, raw lỗi mạng hoặc dữ liệu không xác nhận.
