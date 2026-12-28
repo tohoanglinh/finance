@@ -1525,9 +1525,9 @@ function drawLadder(){
     var keys = ['over'], bk = { over: mkSlot() };
     for (var m = cur; m <= endM; m = shiftMonth(m, 1)){ keys.push(m); bk[m] = mkSlot(); }
     var beyond = 0;
-    // Sổ đã đến hạn nhưng chưa tất toán
+    // Chỉ sổ quá ngày đáo hạn chưa tất toán; ngày đáo hạn hôm nay nằm trong lịch sắp nhận.
     items.forEach(function(s){
-      if (!s.calc.matured) return;
+      if (s.calc.maturityDate >= S.today) return;
       var rate = lg.overdueRates && lg.overdueRates[s.calc.maturityDate];
       if (rate == null) rate = lg.taxRate;
       var p = Number(s.principal) || 0, i = s.type === 'TERM_END' ? Math.round((Number(s.calc.totalInterest) || 0) * (1 - rate / 100)) : 0;
