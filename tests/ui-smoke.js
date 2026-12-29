@@ -13,6 +13,8 @@ vm.runInContext(fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8'), ctx);
 const data = {
   savings: [
     {id:'TK-001',type:'DEMAND',name:'Tài khoản thanh toán thử nghiệm',principal:180000000,rate:0.5,startDate:'2026-12-01',status:'active'},
+    {id:'TK-004',type:'DEMAND',name:'Tài khoản B thử nghiệm',principal:2000000,rate:0,startDate:'2026-12-01',status:'active'},
+    {id:'TK-005',type:'DEMAND',name:'Tài khoản C thử nghiệm',principal:3000000,rate:0,startDate:'2026-12-01',status:'active'},
     {id:'TK-002',type:'TERM_END',name:'Sổ tiết kiệm dài hạn thử nghiệm',principal:300000000,rate:6.2,startDate:'2026-01-31',termMonths:12,status:'active'},
     {id:'TK-003',type:'TERM_MONTHLY',name:'Sổ trả lãi hàng tháng',principal:160000000,rate:5.8,startDate:'2026-06-01',termMonths:18,status:'active'}
   ],
@@ -62,7 +64,9 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
       const page=await browser.newPage(ios?devices['iPhone 11']:{viewport:{width,height:width<700?780:900},deviceScaleFactor:1,hasTouch:width<700});
       const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
-      await page.setContent(html);
+      // A synthetic origin lets us exercise browser-local order persistence.
+      await page.route('https://finance.test/**',route=>route.fulfill({contentType:'text/html',body:html}));
+      await page.goto('https://finance.test/');
       await page.waitForSelector('.hero .big');
       // January payouts use the dated zero estimate; expanding to February mixes rates.
       assert.match(await page.locator('#incBody').innerText(), /sau khấu trừ 0%/);
@@ -134,7 +138,47 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
           await page.locator('#fc').click();
           await page.waitForSelector('#dlg[open]',{state:'hidden'});
         }
-        if(tab==='sav') assert.match(await page.locator('#savLadder').innerText(), /sau khấu trừ theo tháng nhận/);
+        if(tab==='sav'){
+          assert.match(await page.locator('#savLadder').innerText(), /sau khấu trừ theo tháng nhận/);
+          const order=()=>page.locator('.demand-card').evaluateAll(els=>els.map(el=>el.dataset.demandId));
+          const orig=['TK-001','TK-004','TK-005'];
+          const grid=page.locator('.demand-grid');
+          const cards=grid.locator('.demand-card');
+          const balances=await cards.evaluateAll(els=>Object.fromEntries(els.map(el=>[el.dataset.demandId,el.querySelector('.big').textContent])));
+          assert.deepEqual(await order(),orig);
+          const callsBefore=await page.evaluate(()=>window.__calls.length);
+          if(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)){
+            await cards.first().locator('[data-demand-move="1"]').click();
+            await cards.nth(1).locator('[data-demand-move="1"]').click();
+          }else{
+            // A real pointer drag from the handle to the final card.
+            await cards.first().locator('.demand-drag-handle').dragTo(cards.last());
+          }
+          assert.deepEqual(await order(),['TK-004','TK-005','TK-001']);
+          assert.deepEqual(await cards.evaluateAll(els=>Object.fromEntries(els.map(el=>[el.dataset.demandId,el.querySelector('.big').textContent]))),balances);
+          assert.equal(await page.evaluate(()=>window.__calls.length),callsBefore,'reordering called server');
+          assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('finance.demand-card-order.v1'))),['TK-004','TK-005','TK-001']);
+          // Redraw/refresh and reload keep the chosen order (with same origin).
+          await page.evaluate(()=>rSav());
+          assert.deepEqual(await order(),['TK-004','TK-005','TK-001']);
+          await page.reload();
+          await page.waitForSelector('.hero .big');
+          await page.locator('nav button[data-t="sav"]').click();
+          assert.deepEqual(await order(),['TK-004','TK-005','TK-001']);
+          if(!(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches))){
+            await cards.last().locator('.demand-drag-handle').press('ArrowLeft');
+            assert.deepEqual(await order(),['TK-004','TK-001','TK-005']);
+          }
+          // No conflict with the account actions or identity.
+          await grid.locator('[data-act="bal"][data-key="TK-001"]').click();
+          await page.waitForSelector('#dlg[open]');
+          assert.match(await page.locator('#dlgBody').innerText(),/Tài khoản thanh toán thử nghiệm/);
+          await page.locator('#dlg button').filter({hasText:'Hủy'}).click();
+          await page.waitForSelector('#dlg[open]',{state:'hidden'});
+          await page.locator('.demand-order-reset').click();
+          assert.deepEqual(await order(),orig);
+          assert.equal(await page.evaluate(()=>localStorage.getItem('finance.demand-card-order.v1')),null);
+        }
         const visible=await page.locator('#t-'+tab).innerText();
         const terminology={sav:['Lãi tích lũy ước tính'],inv:['Lãi/lỗ đã thực hiện','Lãi/lỗ chưa thực hiện'],spend:['Utility','Others','Chi thực tế'],sal:['Thu nhập'],ai:['tên khoản chi']};
         for(const label of terminology[tab]||[]) assert.ok(visible.includes(label),`${width}px ${tab} missing ${label}`);

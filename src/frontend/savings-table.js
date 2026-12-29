@@ -97,6 +97,131 @@ function drawSavTable(){
   var ss = $('savSort'); if (ss) ss.value = SAVV.sort;
 }
 function daysAgo(d){ var a = Date.parse(S.today), b = Date.parse(d); return isNaN(a) || isNaN(b) ? null : Math.round((a - b) / 86400000); }
+// Chỉ lưu thứ tự hiển thị cục bộ (ID, không có số dư hoặc nội dung tài khoản).
+var DEMAND_ORDER_KEY = 'finance.demand-card-order.v1';
+var DEMAND_ORDER = null;
+function demandSavedOrder(){
+  if (DEMAND_ORDER === null){
+    try {
+      var raw = JSON.parse(window.localStorage.getItem(DEMAND_ORDER_KEY) || '[]');
+      DEMAND_ORDER = Array.isArray(raw) ? Array.from(new Set(raw.filter(function(id){ return typeof id === 'string'; }))) : [];
+    } catch (e) { DEMAND_ORDER = []; }
+  }
+  return DEMAND_ORDER;
+}
+function demandOrdered(list, order){
+  var ranks = new Map(order.map(function(id, i){ return [id, i]; }));
+  return list.map(function(s, i){
+    var id = String(s.id);
+    return {s:s, rank:ranks.has(id) ? ranks.get(id) : order.length + i, i:i};
+  }).sort(function(a,b){ return a.rank - b.rank || a.i - b.i; }).map(function(x){ return x.s; });
+}
+function demandSaveOrder(order){
+  DEMAND_ORDER = order.slice();
+  try {
+    if (order.length) window.localStorage.setItem(DEMAND_ORDER_KEY, JSON.stringify(order));
+    else window.localStorage.removeItem(DEMAND_ORDER_KEY);
+    return true;
+  } catch (e) { return false; }
+}
+function demandWireOrder(box){
+  var grid = box.querySelector('.demand-grid');
+  if (!grid) return;
+  var dragged = null, target = null;
+  var status = box.querySelector('.demand-order-status');
+  var reset = box.querySelector('.demand-order-reset');
+  function cards(){ return Array.from(grid.querySelectorAll('.demand-card')); }
+  function ids(){ return cards().map(function(card){ return card.dataset.demandId; }); }
+  function syncButtons(){
+    var current = cards();
+    current.forEach(function(card,i){
+      card.querySelector('[data-demand-move="-1"]').disabled = i === 0;
+      card.querySelector('[data-demand-move="1"]').disabled = i === current.length - 1;
+    });
+  }
+  syncButtons();
+  function clear(){
+    if (dragged) dragged.classList.remove('demand-dragging');
+    if (target) target.classList.remove('demand-drop-target');
+    dragged = target = null;
+  }
+  function move(card, destination, keyboard){
+    if (!card || !destination || card === destination) return;
+    var current = cards(), from = current.indexOf(card), to = current.indexOf(destination);
+    if (from < 0 || to < 0) return;
+    grid.insertBefore(card, from < to ? destination.nextSibling : destination);
+    var saved = demandSaveOrder(ids());
+    var index = cards().indexOf(card) + 1;
+    status.textContent = 'Đã chuyển ' + card.querySelector('h3').textContent + ' đến vị trí ' + index + '/' + current.length +
+      (saved ? '.' : '. Trình duyệt không cho lưu thứ tự khi tải lại.');
+    reset.disabled = false;
+    syncButtons();
+    if (keyboard) card.querySelector('.demand-drag-handle').focus();
+  }
+  grid.addEventListener('dragstart', function(e){
+    var handle = e.target.closest('.demand-drag-handle');
+    if (!handle || !grid.contains(handle)) { e.preventDefault(); return; }
+    clear();
+    dragged = handle.closest('.demand-card');
+    dragged.classList.add('demand-dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', 'finance-demand-card');
+    if (e.dataTransfer.setDragImage) e.dataTransfer.setDragImage(dragged, 24, 24);
+  });
+  grid.addEventListener('dragover', function(e){
+    if (!dragged) return;
+    var card = e.target.closest('.demand-card');
+    if (!card || !grid.contains(card) || card === dragged){
+      if (target) target.classList.remove('demand-drop-target');
+      target = null;
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (target && target !== card) target.classList.remove('demand-drop-target');
+    target = card;
+    target.classList.add('demand-drop-target');
+  });
+  grid.addEventListener('dragleave', function(e){
+    if (target && !target.contains(e.relatedTarget)){
+      target.classList.remove('demand-drop-target');
+      target = null;
+    }
+  });
+  grid.addEventListener('drop', function(e){
+    if (!dragged) return;
+    var card = e.target.closest('.demand-card');
+    e.preventDefault();
+    if (card && grid.contains(card)) move(dragged, card, false);
+    clear();
+  });
+  grid.addEventListener('dragend', clear);
+  grid.addEventListener('keydown', function(e){
+    var handle = e.target.closest('.demand-drag-handle');
+    var step = ({ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1})[e.key];
+    if (!handle || !step || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    var card = handle.closest('.demand-card');
+    var current = cards();
+    move(card, current[current.indexOf(card) + step], true);
+  });
+  // Tùy chọn bấm nút (cả chuột và màn hình cảm ứng), không cần kéo.
+  grid.addEventListener('click', function(e){
+    var b = e.target.closest('[data-demand-move]');
+    if (!b) return;
+    var card = b.closest('.demand-card'), current = cards();
+    move(card, current[current.indexOf(card) + Number(b.dataset.demandMove)], false);
+  });
+  reset.addEventListener('click', function(){
+    var saved = demandSaveOrder([]);
+    drawDemand();
+    var restored = box.querySelector('.demand-order-status');
+    if (restored) restored.textContent = saved ? 'Đã khôi phục thứ tự ban đầu.' : 'Đã khôi phục trong phiên này.';
+    var handle = box.querySelector('.demand-drag-handle');
+    if (handle && handle.getClientRects().length) handle.focus();
+    else { var firstMove = box.querySelector('[data-demand-move]:not(:disabled)'); if (firstMove) firstMove.focus(); }
+  });
+}
 // Tiền gửi không kỳ hạn: chỉ lưu số dư hiện tại (cập nhật tay), không tính lãi vào số dư
 function drawDemand(){
   var box = $('savDemand'); if (!box) return;
@@ -104,10 +229,15 @@ function drawDemand(){
   var h = '<div class="row"><h2>Tiền gửi không kỳ hạn</h2><button class="btn ghost" data-act="addDemand">+ Thêm tài khoản</button></div>';
   if (!list.length) h += '<div class="empty" style="margin-bottom:16px">Chưa có tài khoản không kỳ hạn. Bấm "+ Thêm tài khoản" để nhập số dư hiện tại.</div>';
   else {
-    h += '<div class="grid">' + list.map(function(s){
+    if (list.length > 1) h += '<div class="demand-order-tools"><span class="sub demand-order-mouse">Giữ biểu tượng ⠿ để kéo thả thẻ.</span><span class="sub demand-order-touch">Bấm mũi tên để đổi vị trí thẻ.</span><button type="button" class="lnk demand-order-reset"' +
+      (demandSavedOrder().length ? '' : ' disabled') + '>Khôi phục thứ tự</button></div><div class="sub demand-order-status" role="status" aria-live="polite"></div>';
+    h += '<div class="grid demand-grid">' + demandOrdered(list, demandSavedOrder()).map(function(s){
       var d = daysAgo(s.startDate), stale = d !== null && d > 30;
       var when = d === null ? esc(s.startDate) : (d <= 0 ? 'hôm nay' : d + ' ngày trước');
-      return '<div class="card"><h3>' + esc(s.name) + '</h3><div class="big">' + vnd(s.principal) + '</div>' +
+      var controls = list.length > 1 ? '<div class="demand-order-controls"><button type="button" class="demand-drag-handle" draggable="true" aria-label="Sắp xếp ' + esc(s.name) + ': dùng phím mũi tên" title="Kéo thả để đổi vị trí">⠿</button>' +
+        '<button type="button" data-demand-move="-1" class="demand-move-button" aria-label="Di chuyển ' + esc(s.name) + ' về trước">←</button>' +
+        '<button type="button" data-demand-move="1" class="demand-move-button" aria-label="Di chuyển ' + esc(s.name) + ' ra sau">→</button></div>' : '';
+      return '<div class="card demand-card" data-demand-id="' + esc(s.id) + '"><div class="demand-card-heading"><h3>' + esc(s.name) + '</h3>' + controls + '</div><div class="big">' + vnd(s.principal) + '</div>' +
         '<div class="sub' + (stale ? ' warn' : '') + '">Cập nhật số dư: ' + when + (stale ? ' - nên cập nhật lại' : '') + '</div>' +
         (Number(s.rate) > 0 && s.calc.accrued > 0 ? '<div class="sub">Lãi ước tính từ lần cập nhật gần nhất: ' + vnd(s.calc.accrued) + ' (chưa cộng vào số dư)</div>' : '') +
         '<div style="margin-top:10px"><button class="btn" data-act="bal" data-key="' + esc(s.id) + '">Cập nhật số dư</button> ' + acts('savings', s.id) + '</div></div>';
@@ -115,4 +245,5 @@ function drawDemand(){
   }
   h += drawExpenses(list);
   box.innerHTML = h;
+  if (list.length > 1) demandWireOrder(box);
 }
