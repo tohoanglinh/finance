@@ -101,3 +101,13 @@ test('unknown config values are not returned to the app, and invalid price formu
   c.ss_=()=>{throw new Error('must not create scratch sheet');};
   const r=c.refreshPricesRun_();assert.equal(r.updated,0);assert.equal(r.results.length,1);assert.equal(r.results[0].ok,false);
 });
+
+test('integrity checker flags ambiguous saved payment schedules without disclosing or changing the row',()=>{
+  const {c,ss,data,add}=fixture();
+  add('savings',{id:'TK-001',name:'Synthetic private name',type:'TERM_MONTHLY',principal:10000000,rate:12,startDate:'2026-12-02',termMonths:2,status:'active',schedule:'1\t02/01/2027\t101.918\n02/02/2027 10.101.918'});
+  const before=JSON.stringify(data);
+  const r=c.inspectIntegrity_(ss);
+  assert.ok(r.findings.some(f=>f.sheet==='TietKiem'&&f.row===2&&f.code==='INVALID_RECORD'));
+  assert.doesNotMatch(JSON.stringify(r),/Synthetic private name|101\.918|TK-001/);
+  assert.equal(JSON.stringify(data),before);
+});

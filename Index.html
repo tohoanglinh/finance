@@ -498,7 +498,7 @@ var FORMS = {
     {k:'rate', l:function(r){ return r.type === 'DEMAND' ? 'Lãi suất (%/năm, tùy chọn; chỉ ước tính, chưa cộng vào số dư)' : 'Lãi suất (%/năm)'; }, t:'number', step:'0.01'},
     {k:'startDate', l:function(r){ return r.type === 'DEMAND' ? 'Ngày cập nhật số dư' : 'Ngày gửi'; }, t:'date'},
     {k:'termMonths', l:'Kỳ hạn (tháng)', t:'number', hideIf:function(r){ return r.type === 'DEMAND'; }},
-    {k:'schedule', l:'Lịch thanh toán theo ngân hàng (tùy chọn). Mỗi dòng: ngày và số tiền, ví dụ 02/04/2026 6.575.342. Ngày cuối là ngày đáo hạn; số tiền có thể gồm cả gốc. Nếu chỉ nhập ngày, lãi được ước tính theo số ngày. Để trống để tính lãi hằng tháng theo công thức gốc × lãi suất / 12.', t:'textarea', hideIf:function(r){ return r.type !== 'TERM_MONTHLY'; }},
+    {k:'schedule', l:'Lịch thanh toán theo ngân hàng (tùy chọn). Mỗi dòng: một ngày, sau đó một số tiền nguyên VND (ví dụ 02/04/2026 6.575.342). Không thêm số thứ tự, cột khác hoặc phần thập phân. Ngày cuối là ngày đáo hạn; số tiền có thể gồm cả gốc. Nếu chỉ nhập ngày, lãi được ước tính theo số ngày. Để trống để tính lãi hằng tháng theo công thức gốc × lãi suất / 12.', t:'textarea', hideIf:function(r){ return r.type !== 'TERM_MONTHLY'; }},
     {k:'status', l:'Trạng thái', t:'select', o:{active:'Đang gửi', closed:'Đã tất toán'}},
     {k:'note', l:'Ghi chú', t:'text'} ],
     def: function(){ return {type:'TERM_END', status:'active', startDate:S.today, termMonths:12}; } },

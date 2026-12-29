@@ -1189,9 +1189,10 @@ function daysBetween_(a, b) { return Math.round((b - a) / 86400000); }
 
 /**
  * Đọc lịch trả lãi thực tế. Mỗi dòng: một ngày (dd/mm/yyyy hoặc yyyy-mm-dd), có thể kèm số tiền
- * (cho phép dấu chấm/phẩy ngăn cách và chữ "đ"). Trả về [{date:'yyyy-MM-dd', amount:number|null}] đã sắp theo ngày.
+ * (số nguyên VND; dấu chấm hoặc phẩy phân nhóm hàng nghìn, hậu tố đ/₫/VND/VNĐ).
+ * Chế độ legacy chỉ dùng để đọc dữ liệu đã lưu, không dùng khi kiểm tra trước khi lưu.
  */
-function parseSchedule_(text, startDate) {
+function parseSchedule_(text, startDate, legacy) {
   const pad = function (n) { return n < 10 ? '0' + n : String(n); };
   const rows = [];
   String(text || '').split(/\r?\n/).forEach(function (line, idx) {
@@ -1202,10 +1203,24 @@ function parseSchedule_(text, startDate) {
     const y = Number(dm[3] || dm[4]), m = Number(dm[2] || dm[5]), d = Number(dm[1] || dm[6]);
     const date = y + '-' + pad(m) + '-' + pad(d);
     if (!validDate_(date) || (startDate && date < startDate)) throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': ngày không hợp lệ hoặc trước ngày gửi');
-    const rest = t.replace(dm[0], '');
-    if (/-\d/.test(rest)) throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': số tiền không được âm');
-    const digits = rest.replace(/[^\d]/g, '');
-    if (digits && !Number.isFinite(Number(digits))) throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': số tiền không hợp lệ');
+    let digits = '';
+    if (legacy) {
+      const rest = t.replace(dm[0], '');
+      if (/-\d/.test(rest)) throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': số tiền không được âm');
+      digits = rest.replace(/[^\d]/g, '');
+      if (digits && !Number.isFinite(Number(digits))) throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': số tiền không hợp lệ');
+    } else {
+      const fail = function () { throw new Error('Lịch trả lãi, dòng ' + (idx + 1) + ': nhập một ngày trước, sau đó tối đa một số tiền nguyên VND (ví dụ 02/04/2026 101.918), không thêm cột hoặc phần thập phân'); };
+      if (dm.index !== 0) fail();
+      const rest = t.slice(dm[0].length);
+      if (rest) {
+        if (!/^\s/.test(rest)) fail();
+        const money = rest.trim().replace(/\s*(?:VNĐ|VND|đ|₫)$/i, '');
+        if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)$/.test(money)) fail();
+        digits = money.replace(/[.,]/g, '');
+        if (!Number.isSafeInteger(Number(digits))) fail();
+      }
+    }
     rows.push({ date: date, amount: digits ? Number(digits) : null });
   });
   rows.sort(function (a, b) { return a.date.localeCompare(b.date); });
@@ -1238,7 +1253,13 @@ function calcSaving_(s, today) {
   // Lịch trả lãi thực tế (VD: sản phẩm trả lãi theo số ngày thực tế, ngày trả và ngày đáo hạn do ngân hàng ấn định)
   if (s.type === 'TERM_MONTHLY' && String(s.schedule || '').trim()) {
     let rows = null;
-    try { rows = parseSchedule_(s.schedule, s.startDate); } catch (e) { out.warning = e.message; }
+    try { rows = parseSchedule_(s.schedule, s.startDate); } catch (e) {
+      // Không tự diễn giải lại hoặc thay đổi số liệu cũ; cảnh báo để người dùng kiểm tra.
+      try {
+        rows = parseSchedule_(s.schedule, s.startDate, true);
+        out.warning = 'Kiểm tra định dạng lịch thanh toán đã lưu trước khi dùng số liệu dự kiến. ' + e.message;
+      } catch (legacyError) { out.warning = legacyError.message; }
+    }
     if (rows && rows.length) {
       let prev = start, mism = 0;
       out.schedule = rows.map(function (row, i) {
@@ -1270,7 +1291,7 @@ function calcSaving_(s, today) {
         out.accrued = Math.round(nx.interest * Math.min(1, Math.max(0, daysBetween_(pd, t)) / period));
       }
       out.valueNow = P + out.accrued;
-      if (mism) out.warning = 'Có ' + mism + ' dòng lịch lãi không khớp công thức gốc × lãi suất × số ngày / 365. Kiểm tra lại số tiền gốc và lãi suất.';
+      if (mism) out.warning = (out.warning ? out.warning + ' ' : '') + 'Có ' + mism + ' dòng lịch lãi không khớp công thức gốc × lãi suất × số ngày / 365. Kiểm tra lại số tiền gốc và lãi suất.';
       return out;
     }
   }
