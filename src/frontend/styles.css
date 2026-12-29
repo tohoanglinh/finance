@@ -328,3 +328,28 @@
     .allocation-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
     .allocation-item>b{max-width:none}
   }
+
+/* Payment-account card ordering is presentation-only, independent of data actions. */
+.demand-order-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:-4px 0 8px}
+.demand-order-tools .demand-order-reset{min-height:40px}
+.demand-order-reset:disabled{opacity:.48;cursor:default}
+.demand-order-status:empty{display:none}
+.demand-order-status:not(:empty){margin-bottom:8px}
+.demand-card-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.demand-card-heading h3{margin:0;min-width:0}
+.demand-order-controls{display:flex;align-items:center;gap:3px;flex-shrink:0}
+.demand-drag-handle,.demand-move-button{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;padding:2px 5px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--pri);font-size:20px;font-weight:700}
+.demand-drag-handle{cursor:grab;user-select:none}
+.demand-drag-handle:active{cursor:grabbing}
+.demand-drag-handle:hover,.demand-move-button:hover{border-color:var(--pri);background:#edf4ff}
+.demand-move-button{display:none;cursor:pointer}
+.demand-move-button:disabled{opacity:.42;cursor:default}
+.demand-order-touch{display:none}
+.demand-card.demand-dragging{opacity:.55}
+.demand-card.demand-drop-target{outline:2px solid var(--pri);outline-offset:2px}
+@media (pointer:coarse){
+  .demand-drag-handle{display:none}
+  .demand-move-button{display:inline-flex;min-width:44px;min-height:44px}
+  .demand-order-mouse{display:none}
+  .demand-order-touch{display:inline}
+}
