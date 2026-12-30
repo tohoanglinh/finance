@@ -118,6 +118,7 @@ function api(action, p) {
   const run = function () {
     switch (action) {
       case 'bootstrap': return { ok: true, data: bootstrap_() };
+      case 'updateDemandBalance': return { ok: true, data: updateDemandBalance_(p) };
       case 'save': return { ok: true, data: save_(p.entity, p.record) };
       case 'saveSalaryRange': return { ok: true, data: saveSalaryRange_(p.record, p.endMonth) };
       case 'savePeriodBatch': return { ok: true, data: savePeriodBatch_(p) };
@@ -132,7 +133,7 @@ function api(action, p) {
       default: return { ok: false, error: 'Hành động không hợp lệ: ' + action };
     }
   };
-  const MUTATING = { save: 1, saveSalaryRange: 1, savePeriodBatch: 1, remove: 1, saveConfig: 1, refreshPrices: 1 };
+  const MUTATING = { save: 1, updateDemandBalance: 1, saveSalaryRange: 1, savePeriodBatch: 1, remove: 1, saveConfig: 1, refreshPrices: 1 };
   const dispatch = function () {
     try { return run(); }
     finally {
@@ -965,6 +966,36 @@ function inspectIntegrity_(ss) {
   result.omitted = result.errors + result.warnings - result.findings.length;
   return result;
 }
+/** Cập nhật nhanh số dư: chỉ sửa hai ô, không ghi lại bản ghi cũ từ trình duyệt. */
+function updateDemandBalance_(p) {
+  if (!p || typeof p.id !== 'string' || !p.id.trim() || typeof p.expectedName !== 'string' ||
+      typeof p.expectedDate !== 'string' || !Number.isFinite(p.expectedBalance) || p.expectedBalance < 0 ||
+      !Number.isFinite(p.balance) || p.balance < 0) throw new Error('Dữ liệu cập nhật số dư không hợp lệ.');
+  const conflict = 'Tài khoản hoặc số dư đã thay đổi. Hãy giữ lại số tiền đã nhập, đóng hộp thoại và tải lại trang để kiểm tra trước khi cập nhật.';
+  return withLock_(function () {
+    const sc = SCHEMA.savings, sh = ss_().getSheetByName(sc.sheet);
+    const rows = readRows_('savings', sh, sh.getLastRow()).filter(function (r) {
+      return String(r.record.id).toUpperCase() === p.id.toUpperCase();
+    });
+    if (rows.length !== 1) throw new Error(conflict);
+    const hit = rows[0], cur = hit.record;
+    if (cur.type !== 'DEMAND' || cur.status !== 'active' ||
+        String(cur.name) !== p.expectedName || String(cur.startDate) !== p.expectedDate ||
+        !finiteNumber_(cur.principal) || Number(cur.principal) !== p.expectedBalance) throw new Error(conflict);
+    const date = today_();
+    const next = Object.assign({}, cur, {principal: p.balance, startDate: date});
+    validate_('savings', next);
+    const col = function (key) { return sc.cols.findIndex(function (c) { return c[0] === key; }) + 1; };
+    const balanceCell = sh.getRange(hit.row, col('principal'));
+    const dateCell = sh.getRange(hit.row, col('startDate'));
+    balanceCell.setNumberFormat('0.########');
+    dateCell.setNumberFormat('@');
+    balanceCell.setValue(next.principal);
+    dateCell.setValue(next.startDate);
+    return {principal: next.principal, startDate: next.startDate};
+  });
+}
+
 function remove_(ent, keyVal) {
   if (!Object.prototype.hasOwnProperty.call(SCHEMA, ent)) throw new Error('Thực thể không hợp lệ');
   const sc = SCHEMA[ent];

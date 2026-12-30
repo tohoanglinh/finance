@@ -43,6 +43,12 @@ window.google = {script:{run:{
     if(action==='bootstrap') this.success({ok:true,data:demo});
     else if(action==='refreshPrices') this.success({ok:true,data:{updated:0,results:[{symbol:'DCDE',ok:true,unchanged:true}]}});
     else if(action==='integrityCheck') this.success({ok:true,data:{checkedAt:'2026-12-26T00:00:00Z',sheets:8,rows:20,errors:1,warnings:1,complete:true,omitted:0,findings:[{sheet:'Luong',row:3,level:'error',code:'DUPLICATE_MONTH',message:'Tháng lương trùng.'},{sheet:'TietKiem',row:2,level:'warning',code:'FORMULA',message:'Có công thức.'}]}});
+    else if(action==='updateDemandBalance'){
+      if(window.__balanceConflict) return this.success({ok:false,error:'Tài khoản hoặc số dư đã thay đổi. Hãy tải lại trang.'});
+      const row=demo.savings.find(x=>x.id===p.id);
+      row.principal=p.balance;row.startDate='2027-01-01';
+      this.success({ok:true,data:{principal:row.principal,startDate:row.startDate}});
+    }
     else if(action==='save' && p.entity==='spend'){
       const record={...p.record,id:p.record.id||'TC-NEW'};
       demo.spends=demo.spends.filter(x=>x.id!==record.id);demo.spends.push(record);
@@ -173,8 +179,21 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
           await grid.locator('[data-act="bal"][data-key="TK-001"]').click();
           await page.waitForSelector('#dlg[open]');
           assert.match(await page.locator('#dlgBody').innerText(),/Tài khoản thanh toán thử nghiệm/);
+          await page.evaluate(()=>{window.__balanceConflict=true});
+          await page.locator('#bdelta').fill('-1000000');
+          await page.locator('#bsave').click();
+          await page.waitForFunction(()=>document.getElementById('berr').textContent.includes('đã thay đổi'));
+          assert.equal(await page.locator('#bdelta').inputValue(),'-1000000');
+          assert.deepEqual(await page.evaluate(()=>window.__calls.find(x=>x.action==='updateDemandBalance').p),
+            {id:'TK-001',expectedName:'Tài khoản thanh toán thử nghiệm',expectedDate:'2026-12-01',expectedBalance:180000000,balance:179000000});
           await page.locator('#dlg button').filter({hasText:'Hủy'}).click();
           await page.waitForSelector('#dlg[open]',{state:'hidden'});
+          await page.evaluate(()=>{window.__balanceConflict=false});
+          await grid.locator('[data-act="bal"][data-key="TK-004"]').click();
+          await page.locator('#bnew').fill('2500000');
+          await page.locator('#bsave').click();
+          await page.waitForSelector('#dlg[open]',{state:'hidden'});
+          await page.waitForFunction(()=>window.__calls.some(x=>x.action==='updateDemandBalance'&&x.p.id==='TK-004'&&x.p.balance===2500000));
           await page.locator('.demand-order-reset').click();
           assert.deepEqual(await order(),orig);
           assert.equal(await page.evaluate(()=>localStorage.getItem('finance.demand-card-order.v1')),null);
