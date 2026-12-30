@@ -196,3 +196,51 @@ test('refresh legacy VCBF in place; canonical and legacy price rows are not conf
   assert.deepEqual(calls,['VCBF']);
   assert.equal(c.refreshPricesRun_().updated,0);assert.equal(calls.at(-1),'VCBF');
 });
+
+const demandFixture = (overrides={}) => ({id:'TK-001',name:'Demo demand',type:'DEMAND',status:'active',principal:10000000,rate:0.5,startDate:'2026-12-31',note:'Old note',...overrides});
+const quickPayload = (overrides={}) => ({id:'TK-001',expectedName:'Demo demand',expectedBalance:10000000,expectedDate:'2026-12-31',balance:12000000,...overrides});
+test('quick balance uses server date and only changes balance and date, including after midnight',()=>{
+  const {c,sheet,row,trace}=fixture();
+  const before=row('savings',demandFixture({note:'New note',rate:0.75})).concat(['extra']);
+  const sh=sheet('TietKiem',[['header'],before]);
+  c.ensureSetup_=()=>{};c.today_=()=> '2027-01-01';
+  const result=c.api('updateDemandBalance',quickPayload({startDate:'2026-12-31',note:'Old note',rate:0.5}));
+  assert.equal(result.ok,true);
+  const expected=before.slice();expected[3]=12000000;expected[5]='2027-01-01';
+  assert.deepEqual(sh.rows[1],expected);
+  assert.equal(sh.stats.writes,2);
+  assert.ok(trace.includes('lock'));assert.ok(trace.includes('release'));
+  // A stale withdrawal must not overwrite the first deposit.
+  assert.equal(c.api('updateDemandBalance',quickPayload({balance:9000000})).ok,false);
+  assert.deepEqual(sh.rows[1],expected);
+  assert.equal(sh.stats.writes,2);
+  // A refreshed form explicitly submits the revised balance.
+  assert.equal(c.api('updateDemandBalance',quickPayload({expectedBalance:12000000,expectedDate:'2027-01-01',balance:11000000})).ok,true);
+  assert.equal(sh.rows[1][3],11000000);
+});
+test('quick balance rejects deleted, duplicate, changed identity, stale date, closed or converted records',()=>{
+  for(const records of [[],[demandFixture(),demandFixture({id:'tk-001'})],[demandFixture({name:'Replacement'})],
+    [demandFixture({startDate:'2027-01-01'})],[demandFixture({status:'closed'})],[demandFixture({type:'TERM_END'})]]){
+    const {c,sheet,row}=fixture();
+    const sh=sheet('TietKiem',[['header'],...records.map(r=>row('savings',r))]);
+    c.ensureSetup_=()=>{};
+    const old=normalize(sh.rows);
+    assert.equal(c.api('updateDemandBalance',quickPayload()).ok,false);
+    assert.equal(sh.stats.writes,0);
+    assert.deepEqual(sh.rows,old);
+  }
+});
+test('quick balance validates input; zero and explicit historical generic edits remain supported',()=>{
+  const {c,sheet,row}=fixture();
+  const sh=sheet('TietKiem',[['header'],row('savings',demandFixture())]);
+  c.ensureSetup_=()=>{};
+  for(const balance of [-1,Infinity,NaN,null,'',false,{},'12000000']){
+    assert.equal(c.api('updateDemandBalance',quickPayload({balance})).ok,false);
+    assert.equal(sh.stats.writes,0);
+  }
+  assert.equal(c.api('updateDemandBalance',quickPayload({expectedBalance:null})).ok,false);
+  assert.equal(c.api('updateDemandBalance',quickPayload({balance:0})).ok,true);
+  assert.equal(sh.rows[1][3],0);
+  assert.equal(c.api('save',{entity:'savings',record:demandFixture({startDate:'2026-11-30'})}).ok,true);
+  assert.equal(sh.rows[1][5],'2026-11-30');
+});

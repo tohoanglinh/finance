@@ -65,7 +65,7 @@ Dữ liệu nằm trong các trang tính `TietKiem`, `GiaoDichDauTu`, `GiaHienTa
 
 ## Công thức
 
-- Tiền gửi không kỳ hạn: chỉ lưu số dư hiện tại, bạn cập nhật thủ công bằng nút "Cập nhật số dư". Lãi suất là tùy chọn, chỉ dùng để ước tính (gốc × lãi suất × số ngày / 365 từ lần cập nhật gần nhất) và không cộng vào số dư.
+- Tiền gửi không kỳ hạn: chỉ lưu số dư hiện tại, bạn cập nhật thủ công bằng nút "Cập nhật số dư". Lãi suất là tùy chọn, chỉ dùng để ước tính (gốc × lãi suất × số ngày / 365 từ lần cập nhật gần nhất) và không cộng vào số dư. Cập nhật nhanh dùng ngày hiện tại theo múi giờ bảng tính và chỉ ghi số dư/ngày cập nhật; nếu dữ liệu tài khoản đã đổi, hãy tải lại trang và kiểm tra trước khi lưu lại.
 - Có kỳ hạn, lãi cuối kỳ: lãi = gốc × lãi suất × số tháng / 12.
 - Có kỳ hạn, lãi hằng tháng: mỗi tháng = gốc × lãi suất / 12.
 - Lịch tiền dự kiến nhận: ứng dụng sử dụng tỷ lệ khấu trừ lãi tiết kiệm theo tham số `savingsTaxRate` có hiệu lực trong tháng đến hạn nhận lãi (kể cả giai đoạn cấu hình riêng). Đây là giá trị cấu hình dùng để ước tính, không phải kết luận về nghĩa vụ thuế. Lãi ước tính đã nhận được xác định theo ngày thanh toán, không phải dữ liệu đối soát ngân hàng.
