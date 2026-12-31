@@ -147,7 +147,7 @@ function frontend(initial = []) {
   let id=1;
   ctx.call = async (action,payload) => {
     calls.push({action,payload});
-    if(action==='save') return {...payload.record,id:payload.record.id || 'TC-'+id++};
+    if(action==='updateSpend') return {record:payload.amount===null?null:{id:payload.expected?.id||'TC-'+id++,month:payload.month,name:payload.name,amount:payload.amount,note:payload.expected?.note||''}};
     return null;
   };
   function input(month,name,i,value) {
@@ -166,7 +166,7 @@ test('spending entry may be saved, edited back and cleared without a page reload
   assert.equal(ctx.S.spends[0].amount,500);
   x.value=''; await ctx.saveSpend('2026-12','Rent',x);
   assert.equal(ctx.S.spends.length,0);
-  assert.deepEqual(calls.map(x=>x.action),['save','save','save','remove']);
+  assert.deepEqual(calls.map(x=>x.action),['updateSpend','updateSpend','updateSpend','updateSpend']);
 });
 test('finishing a spending save preserves unfinished edits in other rows', async () => {
   const {ctx,input} = frontend();
@@ -180,7 +180,7 @@ test('pending spend save keeps its original month and does not overwrite another
   const {ctx,input,inputs} = frontend();
   const a=input('2026-12','Rent',0,500);
   let finish;
-  ctx.call=(action,payload)=>new Promise(resolve=>{finish=()=>resolve({...payload.record,id:'TC-1'});});
+  ctx.call=(action,payload)=>new Promise(resolve=>{finish=()=>resolve({record:{id:'TC-1',month:payload.month,name:payload.name,amount:payload.amount,note:''}});});
   const pending=ctx.saveSpend('2026-12','Rent',a);
   ctx.spMonth='2027-01'; inputs.splice(0,inputs.length);
   const b=input('2027-01','Rent',0,888);
@@ -198,4 +198,19 @@ test('failed spending request restores the saved value and allows another attemp
   assert.equal(Number(a.value),100);
   assert.equal(a.disabled,false);
   assert.equal(ctx.S.spends[0].amount,100);
+});
+
+test('stale spending conflict preserves attempted amount in notice and blocks resubmit until reload', async () => {
+  const {ctx,input,el,calls}=frontend([{id:'TC-1',month:'2026-12',name:'Rent',amount:100,note:'seen'}]);
+  const a=input('2026-12','Rent',0,500), b=input('2026-12','Food',1,777);
+  ctx.call=async(action,payload)=>{calls.push({action,payload});return {conflict:true};};
+  await ctx.saveSpend('2026-12','Rent',a);
+  assert.equal(calls[0].payload.expected.note,'seen');
+  assert.equal(calls[0].payload.expected.amount,100);
+  assert.equal(ctx.S.spends[0].amount,100);
+  assert.match(el('spConflicts').innerHTML,/500 ₫/);
+  assert.equal(a.disabled,true);
+  assert.equal(b.value,'777');
+  await ctx.saveSpend('2026-12','Rent',a);
+  assert.equal(calls.length,1);
 });

@@ -118,6 +118,7 @@ function api(action, p) {
   const run = function () {
     switch (action) {
       case 'bootstrap': return { ok: true, data: bootstrap_() };
+      case 'updateSpend': return { ok: true, data: updateSpend_(p) };
       case 'updateDemandBalance': return { ok: true, data: updateDemandBalance_(p) };
       case 'save': return { ok: true, data: save_(p.entity, p.record) };
       case 'saveSalaryRange': return { ok: true, data: saveSalaryRange_(p.record, p.endMonth) };
@@ -133,7 +134,7 @@ function api(action, p) {
       default: return { ok: false, error: 'Hành động không hợp lệ: ' + action };
     }
   };
-  const MUTATING = { save: 1, updateDemandBalance: 1, saveSalaryRange: 1, savePeriodBatch: 1, remove: 1, saveConfig: 1, refreshPrices: 1 };
+  const MUTATING = { save: 1, updateSpend: 1, updateDemandBalance: 1, saveSalaryRange: 1, savePeriodBatch: 1, remove: 1, saveConfig: 1, refreshPrices: 1 };
   const dispatch = function () {
     try { return run(); }
     finally {
@@ -344,6 +345,7 @@ function findRow_(sh, sc, keyName, keyVal) {
 function save_(ent, rec) {
   const sc = SCHEMA[ent];
   if (!Object.prototype.hasOwnProperty.call(SCHEMA, ent)) throw new Error('Thực thể không hợp lệ');
+  if (ent === 'spend') throw new Error('Hãy tải lại trang trước khi thay đổi chi thực tế.');
   rejectRecordFormula_(ent, rec);
   return withLock_(function () {
     const sh = ss_().getSheetByName(sc.sheet);
@@ -359,13 +361,6 @@ function save_(ent, rec) {
       rec.symbol = String(rec.symbol || '').toUpperCase().trim();
       rec.currency = String(rec.currency || 'VND').toUpperCase().trim();
       if (rec.currency === 'VND') { rec.currency = ''; rec.fxRate = ''; }
-    }
-    // Thực chi: mỗi khoản mỗi tháng chỉ có 1 dòng, nhập lại thì ghi đè
-    if (ent === 'spend') {
-      rec.name = String(rec.name || '').trim();
-      const low = function (x) { return String(x).trim().toLowerCase(); };
-      const ex = readAll_('spend').filter(function (r) { return r.month === rec.month && low(r.name) === low(rec.name); })[0];
-      if (ex) rec.id = ex.id;
     }
     // Lương: mỗi tháng chỉ có 1 dòng. Nhập lại cùng tháng thì ghi đè dòng cũ.
     if (ent === 'salary') {
@@ -996,8 +991,53 @@ function updateDemandBalance_(p) {
   });
 }
 
+/** Chỉ lưu/xóa ThucChi nếu bản ghi vẫn khớp với dữ liệu người dùng đã thấy. */
+function updateSpend_(p) {
+  const low = function (x) { return String(x).trim().toLowerCase(); };
+  if (!p || typeof p.month !== 'string' || !validMonth_(p.month) ||
+      typeof p.name !== 'string' || !p.name.trim() ||
+      (p.amount !== null && (!Number.isFinite(p.amount) || p.amount < 0))) throw new Error('Dữ liệu chi thực tế không hợp lệ.');
+  const expected = p.expected;
+  if (expected !== null && (!expected || typeof expected.id !== 'string' || !expected.id.trim() ||
+      expected.month !== p.month || typeof expected.name !== 'string' || low(expected.name) !== low(p.name) ||
+      !Number.isFinite(expected.amount) || expected.amount < 0 || typeof expected.note !== 'string')) {
+    throw new Error('Hãy tải lại trang và kiểm tra dữ liệu chi thực tế.');
+  }
+  return withLock_(function () {
+    const sc = SCHEMA.spend, sh = ss_().getSheetByName(sc.sheet), last = sh.getLastRow();
+    const rows = readRows_('spend', sh, last);
+    const matches = rows.filter(function (r) { return r.record.month === p.month && low(r.record.name) === low(p.name); });
+    const conflict = function () { return {conflict: true}; };
+    if (expected === null) {
+      if (matches.length) return conflict();
+      if (p.amount === null) return {record: null};
+      const rec = {id: idFmt_(ID_PREFIX.spend, maxId_('spend', rows) + 1), month: p.month, name: p.name.trim(), amount: p.amount, note: ''};
+      validate_('spend', rec);
+      writeRows_('spend', sh, [{row: last + 1, record: rec}]);
+      return {record: rec};
+    }
+    const ids = rows.filter(function (r) { return String(r.record.id).toUpperCase() === expected.id.toUpperCase(); });
+    if (matches.length !== 1 || ids.length !== 1 || matches[0].row !== ids[0].row) return conflict();
+    const hit = matches[0], cur = hit.record;
+    if (cur.id !== expected.id || String(cur.name) !== expected.name ||
+        !finiteNumber_(cur.amount) || Number(cur.amount) !== expected.amount ||
+        String(cur.note == null ? '' : cur.note) !== expected.note) return conflict();
+    if (p.amount === null) {
+      sh.deleteRow(hit.row);
+      return {record: null};
+    }
+    const next = Object.assign({}, cur, {amount: p.amount});
+    validate_('spend', next);
+    const cell = sh.getRange(hit.row, sc.cols.findIndex(function (c) { return c[0] === 'amount'; }) + 1);
+    cell.setNumberFormat('0.########');
+    cell.setValue(p.amount);
+    return {record: next};
+  });
+}
+
 function remove_(ent, keyVal) {
   if (!Object.prototype.hasOwnProperty.call(SCHEMA, ent)) throw new Error('Thực thể không hợp lệ');
+  if (ent === 'spend') throw new Error('Hãy tải lại trang trước khi thay đổi chi thực tế.');
   const sc = SCHEMA[ent];
   return withLock_(function () {
     const sh = ss_().getSheetByName(sc.sheet);

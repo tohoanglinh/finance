@@ -56,15 +56,15 @@ window.google = {script:{run:{
       row.principal=p.balance;row.startDate='2027-01-01';
       this.success({ok:true,data:{principal:row.principal,startDate:row.startDate}});
     }
-    else if(action==='save' && p.entity==='spend'){
-      const record={...p.record,id:p.record.id||'TC-NEW'};
+    else if(action==='updateSpend'){
+      if(window.__spendConflict) return this.success({ok:true,data:{conflict:true}});
+      const record=p.amount===null?null:{id:p.expected?.id||'TC-NEW',month:p.month,name:p.name,amount:p.amount,note:p.expected?.note||''};
       const finish=()=>{
-        demo.spends=demo.spends.filter(x=>x.id!==record.id);demo.spends.push(record);
-        this.success({ok:true,data:record});
+        demo.spends=demo.spends.filter(x=>x.month!==p.month||x.name.toLowerCase()!==p.name.toLowerCase());
+        if(record) demo.spends.push(record);
+        this.success({ok:true,data:{record}});
       };
       if(window.__holdSpend) window.__finishSpend=finish; else finish();
-    } else if(action==='remove'&&p.entity==='spend'){
-      demo.spends=demo.spends.filter(x=>x.id!==p.key);this.success({ok:true,data:null});
     } else this.failure(new Error('Unexpected mock action: '+action));
   }};return chain}
 }}};
@@ -231,13 +231,17 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
       await page.locator('nav button[data-t="spend"]').click();
       const input=page.locator('#spBody .spamt').first();
       await input.fill('1234567');await input.press('Tab');
-      await page.waitForFunction(()=>window.__calls.some(x=>x.action==='save'&&Number(x.p.record.amount)===1234567));
+      await page.waitForFunction(()=>window.__calls.some(x=>x.action==='updateSpend'&&Number(x.p.amount)===1234567));
       assert.equal(await input.inputValue(),'1234567');
       await input.fill('2345678');await input.press('Tab');
-      await page.waitForFunction(()=>window.__calls.some(x=>x.action==='save'&&Number(x.p.record.amount)===2345678));
+      await page.waitForFunction(()=>window.__calls.some(x=>x.action==='updateSpend'&&Number(x.p.amount)===2345678));
       await input.fill('');await input.press('Tab');
-      await page.waitForFunction(()=>window.__calls.some(x=>x.action==='remove'));
+      await page.waitForFunction(()=>window.__calls.some(x=>x.action==='updateSpend'&&x.p.amount===null));
       assert.equal(await input.inputValue(),'');
+      await page.evaluate(()=>{window.__spendConflict=true});
+      await input.fill('7654321');await input.press('Tab');
+      await page.waitForFunction(()=>document.querySelector('#spConflicts').textContent.includes('7654321'));
+      assert.equal(await input.isDisabled(),true);
       assert.deepEqual(errors,[],`${width}px browser errors`);
       console.log(width+'px: all seven tabs, navigation, form labels/cancel, spending save/edit/clear passed');
       await page.close();
@@ -257,7 +261,7 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
     await page.waitForTimeout(650);
     assert.equal(await input.inputValue(),'1234567','price refresh discarded typed draft');
     assert.ok(await input.evaluate(el=>document.activeElement===el),'price refresh replaced focused input');
-    assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.action==='save').length),0,'price refresh committed draft');
+    assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.action==='updateSpend').length),0,'price refresh committed draft');
     assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.action==='bootstrap').length),1,'bootstrapped while editing');
     await page.evaluate(()=>{window.__holdSpend=true});
     await input.press('Enter');
@@ -271,7 +275,7 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
     await page.waitForFunction(()=>!document.querySelector('#spBody .spamt').disabled);
     assert.equal(await input.inputValue(),'1234567','refresh replaced committed value');
     assert.equal(await page.locator('#spM').inputValue(),month);
-    assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.action==='save').length),1,'duplicate spend save');
+    assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.action==='updateSpend').length),1,'duplicate spend save');
     assert.deepEqual(errors,[]);
     console.log('Delayed automatic NAV refresh preserves draft, focus, pending write and selected month');
     await page.close();

@@ -63,6 +63,8 @@ Với dự án hiện có, dùng quy trình GitHub Actions trong [DEPLOYMENT.md]
 
 Dữ liệu nằm trong các trang tính `TietKiem`, `GiaoDichDauTu`, `GiaHienTai`, `Luong`, `CauHinh`, `ChiTieu`, `ThucChi` và `GiaiDoan`. Tên trang tính, tiêu đề cột và mã dữ liệu được giữ nguyên để tương thích với dữ liệu hiện có.
 
+Khi nhập hoặc xóa chi thực tế, ứng dụng kiểm tra bản ghi hiện tại để tránh ghi đè dữ liệu mới từ một tab cũ. Nếu có xung đột, ứng dụng giữ lại thông tin thao tác chưa lưu để bạn tải lại trang và kiểm tra trước khi nhập lại. Sau khi nâng cấp, hãy tải lại các tab Finance đang mở. Kiểm tra này không khóa thao tác chỉnh sửa trực tiếp trong Google Sheets.
+
 ## Công thức
 
 - Tiền gửi không kỳ hạn: chỉ lưu số dư hiện tại, bạn cập nhật thủ công bằng nút "Cập nhật số dư". Lãi suất là tùy chọn, chỉ dùng để ước tính (gốc × lãi suất × số ngày / 365 từ lần cập nhật gần nhất) và không cộng vào số dư. Cập nhật nhanh dùng ngày hiện tại theo múi giờ bảng tính và chỉ ghi số dư/ngày cập nhật; nếu dữ liệu tài khoản đã đổi, hãy tải lại trang và kiểm tra trước khi lưu lại.

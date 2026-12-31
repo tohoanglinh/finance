@@ -15,6 +15,7 @@ function api(action, p) {
   const run = function () {
     switch (action) {
       case 'bootstrap': return { ok: true, data: bootstrap_() };
+      case 'updateSpend': return { ok: true, data: updateSpend_(p) };
       case 'updateDemandBalance': return { ok: true, data: updateDemandBalance_(p) };
       case 'save': return { ok: true, data: save_(p.entity, p.record) };
       case 'saveSalaryRange': return { ok: true, data: saveSalaryRange_(p.record, p.endMonth) };
@@ -30,7 +31,7 @@ function api(action, p) {
       default: return { ok: false, error: 'Hành động không hợp lệ: ' + action };
     }
   };
-  const MUTATING = { save: 1, updateDemandBalance: 1, saveSalaryRange: 1, savePeriodBatch: 1, remove: 1, saveConfig: 1, refreshPrices: 1 };
+  const MUTATING = { save: 1, updateSpend: 1, updateDemandBalance: 1, saveSalaryRange: 1, savePeriodBatch: 1, remove: 1, saveConfig: 1, refreshPrices: 1 };
   const dispatch = function () {
     try { return run(); }
     finally {
