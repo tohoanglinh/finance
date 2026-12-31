@@ -72,7 +72,12 @@ function runwayCard(){
 }
 
 var spMonth = '', spYear = '', spView = 'month';
-var spPending = Object.create(null);
+var spPending = Object.create(null), spendWriteSeq = 0;
+function spendRefreshBlocked(){
+  var field = document.activeElement;
+  return Object.keys(spPending).length > 0 ||
+    !!(field && field.matches('#spBody .spamt, #spM, #spY'));
+}
 function spendKey(month, name){ return JSON.stringify([month, lowName(name)]); }
 function currentSpendInput(key){
   return Array.from(document.querySelectorAll('#spBody .spamt')).find(function(el){ return el.dataset.spKey === key; }) || null;
@@ -220,6 +225,7 @@ function saveSpend(month, name, inp){
   if (v !== null && (!Number.isFinite(v) || v < 0)){ bad('Số tiền không hợp lệ'); inp.value = actual == null ? '' : actual; return Promise.resolve(); }
   if (v === actual) return Promise.resolve();
   spPending[key] = true;
+  spendWriteSeq++;
   inp.disabled = true;
   var request = v === null
     ? call('remove', {entity: 'spend', key: old.id}).then(function(){

@@ -456,11 +456,24 @@ function call(action, payload){
       .withFailureHandler(function(e){ fin(rej, e); }).api(action, payload || {});
   });
 }
-var LOAD_SEQ = 0;
-function load(){
-  var seq = ++LOAD_SEQ;
+var LOAD_SEQ = 0, BACKGROUND_LOAD_TIMER = null;
+// A price refresh must not remove a focused field or replace an outstanding spending write.
+// Only retry the bootstrap when editing has settled; never trigger a blur or a save.
+function deferBackgroundLoad(){
+  if (BACKGROUND_LOAD_TIMER !== null) return;
+  BACKGROUND_LOAD_TIMER = setTimeout(function(){
+    BACKGROUND_LOAD_TIMER = null;
+    load(true);
+  }, 500);
+}
+function load(background){
+  if (background && spendRefreshBlocked()){ deferBackgroundLoad(); return Promise.resolve(); }
+  var seq = ++LOAD_SEQ, spendSeq = background ? spendWriteSeq : null;
   return call('bootstrap').then(function(d){
     if (seq !== LOAD_SEQ) return;
+    if (background && (spendRefreshBlocked() || spendSeq !== spendWriteSeq)){
+      deferBackgroundLoad(); return;
+    }
     S = d; renderAll();
   }).catch(function(e){
     if (seq !== LOAD_SEQ) return;
@@ -1395,7 +1408,12 @@ function runwayCard(){
 }
 
 var spMonth = '', spYear = '', spView = 'month';
-var spPending = Object.create(null);
+var spPending = Object.create(null), spendWriteSeq = 0;
+function spendRefreshBlocked(){
+  var field = document.activeElement;
+  return Object.keys(spPending).length > 0 ||
+    !!(field && field.matches('#spBody .spamt, #spM, #spY'));
+}
 function spendKey(month, name){ return JSON.stringify([month, lowName(name)]); }
 function currentSpendInput(key){
   return Array.from(document.querySelectorAll('#spBody .spamt')).find(function(el){ return el.dataset.spKey === key; }) || null;
@@ -1543,6 +1561,7 @@ function saveSpend(month, name, inp){
   if (v !== null && (!Number.isFinite(v) || v < 0)){ bad('Số tiền không hợp lệ'); inp.value = actual == null ? '' : actual; return Promise.resolve(); }
   if (v === actual) return Promise.resolve();
   spPending[key] = true;
+  spendWriteSeq++;
   inp.disabled = true;
   var request = v === null
     ? call('remove', {entity: 'spend', key: old.id}).then(function(){
@@ -2329,7 +2348,7 @@ function autoRefreshIfStale(){
   if (!S || !S.prices) return;
   var stale = S.prices.some(function(x){ return String(x.auto || '').trim() && String(x.updated || '') !== S.today; });
   if (!stale) return;
-  call('refreshPrices', {background: true}).then(function(r){ if (r.updated) { ok('Đã cập nhật giá tự động ' + r.updated + ' mã'); return load(); } }).catch(function(){});
+  call('refreshPrices', {background: true}).then(function(r){ if (r.updated) { ok('Đã cập nhật giá tự động ' + r.updated + ' mã'); return load(true); } }).catch(function(){});
 }
 drawIntegrityPanel();
 load().then(autoRefreshIfStale);
