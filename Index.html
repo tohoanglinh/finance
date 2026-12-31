@@ -1408,7 +1408,15 @@ function runwayCard(){
 }
 
 var spMonth = '', spYear = '', spView = 'month';
-var spPending = Object.create(null), spendWriteSeq = 0;
+var spPending = Object.create(null), spConflicts = Object.create(null), spendWriteSeq = 0;
+function spendConflictHtml(){
+  return Object.keys(spConflicts).map(function(key){
+    var c = spConflicts[key];
+    return '<div class="note neg" role="alert">Chi thực tế đã thay đổi hoặc có dữ liệu trùng: ' + esc(c.month + ' · ' + c.name) +
+      '. Chưa lưu thao tác của bạn (' + esc(c.raw === '' ? 'xóa số tiền' : c.raw + ' ₫') +
+      '). Hãy giữ lại số tiền, tải lại trang và kiểm tra trước khi nhập lại. Nếu vẫn lỗi, hãy kiểm tra tính toàn vẹn dữ liệu.</div>';
+  }).join('');
+}
 function spendRefreshBlocked(){
   var field = document.activeElement;
   return Object.keys(spPending).length > 0 ||
@@ -1528,6 +1536,7 @@ function drawSpendMonth(){
     '<div><input type="month" id="spM" value="' + esc(spMonth) + '"></div>' +
     '<div style="flex:0 0 auto"><button class="btn ghost" data-mv="1" aria-label="Tháng sau">›</button></div>' +
     (spMonth !== cur ? '<div style="flex:0 0 auto"><button class="btn ghost" data-mv="0">Về tháng này</button></div>' : '') + '</div>';
+  h += '<div id="spConflicts">' + spendConflictHtml() + '</div>';
   h += '<div class="grid" id="spTot">' + spendTotalsHtml(T) + '</div>';
   if (!T.rows.length) h += '<div class="empty">Tháng ' + esc(spMonth) + ' chưa có khoản chi nào có ngân sách. Thêm ngân sách ở dưới.</div>';
   else {
@@ -1535,7 +1544,7 @@ function drawSpendMonth(){
       T.rows.map(function(r, i){
         var d = spendRowDyn(r, i);
         return '<tr><td><b>' + esc(r.name) + '</b>' + (r.noBudget ? ' <span class="badge x">chưa có ngân sách</span>' : '') + '</td><td class="n">' + (r.noBudget ? '—' : vnd(r.budget)) + '</td>' +
-          '<td class="n"><input class="spamt" type="number" min="0" step="any" inputmode="numeric" data-i="' + i + '" data-sp-key="' + esc(spendKey(month, r.name)) + '"' + (spPending[spendKey(month, r.name)] ? ' disabled' : '') + ' value="' + (r.actual == null ? '' : r.actual) + '" placeholder="nhập số tiền" aria-label="Chi thực tế ' + esc(r.name) + '"></td>' +
+          '<td class="n"><input class="spamt" type="number" min="0" step="any" inputmode="numeric" data-i="' + i + '" data-sp-key="' + esc(spendKey(month, r.name)) + '"' + ((spPending[spendKey(month, r.name)] || spConflicts[spendKey(month, r.name)]) ? ' disabled' : '') + ' value="' + (r.actual == null ? '' : r.actual) + '" placeholder="nhập số tiền" aria-label="Chi thực tế ' + esc(r.name) + '"></td>' +
           '<td class="n ' + d.diffCls + '" id="sd' + i + '">' + d.diff + '</td><td id="sb' + i + '">' + d.bar + '</td></tr>';
       }).join('') + '</tbody></table></div><div class="sub" style="margin-top:6px">Nhập số tiền chi thực tế rồi bấm Enter hoặc chuyển sang ô khác để lưu. Xóa nội dung trong ô để bỏ số tiền đã nhập.</div>';
   }
@@ -1555,7 +1564,7 @@ function saveSpend(month, name, inp){
   // Resolve current record at the time of the edit, not when the table was rendered.
   var old = spendRec(month, name);
   var actual = old ? Number(old.amount) : null;
-  if (spPending[key]) return Promise.resolve();
+  if (spPending[key] || spConflicts[key]) return Promise.resolve();
   if (raw === '' && !old) return Promise.resolve();
   var v = raw === '' ? null : Number(raw);
   if (v !== null && (!Number.isFinite(v) || v < 0)){ bad('Số tiền không hợp lệ'); inp.value = actual == null ? '' : actual; return Promise.resolve(); }
@@ -1563,16 +1572,18 @@ function saveSpend(month, name, inp){
   spPending[key] = true;
   spendWriteSeq++;
   inp.disabled = true;
-  var request = v === null
-    ? call('remove', {entity: 'spend', key: old.id}).then(function(){
-        S.spends = S.spends.filter(function(r){ return r.id !== old.id; });
-        ok('Đã xóa số tiền chi thực tế');
-      })
-    : call('save', {entity: 'spend', record: {id: old ? old.id : '', month: month, name: name, amount: v, note: old ? old.note : ''}}).then(function(rec){
-        var k = S.spends.findIndex(function(r){ return r.id === rec.id || spendKey(r.month, r.name) === key; });
-        if (k >= 0) S.spends[k] = rec; else S.spends.push(rec);
-        ok('Đã lưu chi thực tế: ' + name);
-      });
+  var expected = old ? {id: old.id, month: old.month, name: String(old.name), amount: Number(old.amount), note: String(old.note == null ? '' : old.note)} : null;
+  var request = call('updateSpend', {month: month, name: name, amount: v, expected: expected}).then(function(result){
+    if (result.conflict){
+      spConflicts[key] = {month: month, name: name, raw: raw};
+      bad('Chi thực tế đã thay đổi. Chưa lưu thao tác; hãy tải lại trang và kiểm tra.');
+      return;
+    }
+    // Only update the logical month/category: a deleted ID can be reused elsewhere.
+    S.spends = S.spends.filter(function(r){ return spendKey(r.month, r.name) !== key; });
+    if (result.record) S.spends.push(result.record);
+    ok(result.record ? 'Đã lưu chi thực tế: ' + name : 'Đã xóa số tiền chi thực tế');
+  });
   return request.catch(function(e){ bad(e.message); }).finally(function(){
     delete spPending[key];
     // A month/tab change can replace the original input. Only update the matching current row.
@@ -1582,6 +1593,8 @@ function saveSpend(month, name, inp){
 }
 // Update only the saved row: other inputs may contain an unsaved edit or be awaiting a response.
 function afterSpendChange(month, name){
+  var conflicts = $('spConflicts');
+  if (conflicts) conflicts.innerHTML = spendConflictHtml();
   if (spView === 'month' && spMonth === month){
     var T = monthTotals(month), tot = $('spTot');
     if (tot) tot.innerHTML = spendTotalsHtml(T);
@@ -1591,7 +1604,7 @@ function afterSpendChange(month, name){
       var i = inp.dataset.i, d = spendRowDyn(r, i), a = $('sd' + i), b = $('sb' + i);
       if (a){ a.className = 'n ' + d.diffCls; a.textContent = d.diff; }
       if (b) b.innerHTML = d.bar;
-      inp.disabled = !!spPending[key];
+      inp.disabled = !!(spPending[key] || spConflicts[key]);
       inp.value = r.actual == null ? '' : r.actual;
     }
   } else if (spView !== 'month') {

@@ -182,6 +182,7 @@ function findRow_(sh, sc, keyName, keyVal) {
 function save_(ent, rec) {
   const sc = SCHEMA[ent];
   if (!Object.prototype.hasOwnProperty.call(SCHEMA, ent)) throw new Error('Thực thể không hợp lệ');
+  if (ent === 'spend') throw new Error('Hãy tải lại trang trước khi thay đổi chi thực tế.');
   rejectRecordFormula_(ent, rec);
   return withLock_(function () {
     const sh = ss_().getSheetByName(sc.sheet);
@@ -197,13 +198,6 @@ function save_(ent, rec) {
       rec.symbol = String(rec.symbol || '').toUpperCase().trim();
       rec.currency = String(rec.currency || 'VND').toUpperCase().trim();
       if (rec.currency === 'VND') { rec.currency = ''; rec.fxRate = ''; }
-    }
-    // Thực chi: mỗi khoản mỗi tháng chỉ có 1 dòng, nhập lại thì ghi đè
-    if (ent === 'spend') {
-      rec.name = String(rec.name || '').trim();
-      const low = function (x) { return String(x).trim().toLowerCase(); };
-      const ex = readAll_('spend').filter(function (r) { return r.month === rec.month && low(r.name) === low(rec.name); })[0];
-      if (ex) rec.id = ex.id;
     }
     // Lương: mỗi tháng chỉ có 1 dòng. Nhập lại cùng tháng thì ghi đè dòng cũ.
     if (ent === 'salary') {

@@ -18,7 +18,7 @@ function fixture(){
   vm.runInContext(code,c); c.ss_=()=>ss;c.today_=()=> '2026-12-26';
   function sheet(name,data,capacity=1000){
     const stats={reads:0,writes:0,formats:0}, rows=data.map(r=>r.slice());
-    const sh={rows,stats,getLastRow:()=>rows.length,getMaxRows:()=>capacity,insertRowsAfter(n,count){assert.equal(n,capacity);capacity+=count;},
+    const sh={rows,stats,deleteRow(n){assert.equal(locked,true,'deletes must be locked');stats.writes++;rows.splice(n-1,1);},getLastRow:()=>rows.length,getMaxRows:()=>capacity,insertRowsAfter(n,count){assert.equal(n,capacity);capacity+=count;},
       getRange(row,col,height=1,width=1){
         assert.ok(row>=1&&col>=1&&row+height-1<=capacity);
         const range={
@@ -296,4 +296,61 @@ test('background bootstrap cannot replace a focused draft or a newer completed s
   requests.shift()({version:3});
   await Promise.resolve();
   assert.equal(c.S.version,3);assert.equal(renders,1);
+});
+
+function spendFixture(records){
+  const f=fixture();
+  const sh=f.sheet('ThucChi',[['header'],...records.map(r=>f.row('spend',r))]);
+  f.c.ensureSetup_=()=>{};
+  const update=(expected,amount,month=expected?.month||'2026-12',name=expected?.name||'Rent')=>
+    normalize(f.c.api('updateSpend',{month,name,expected,amount}));
+  return {...f,sh,update};
+}
+const rent={id:'TC-001',month:'2026-12',name:'Rent',amount:100,note:'original'};
+test('spending accepts first entry, zero, new edits and clear; preserves note and extra column',()=>{
+  const {sh,update}=spendFixture([rent]);
+  sh.rows[1].push('extra');
+  const res=update(rent,0);
+  assert.equal(res.ok,true);assert.equal(res.data.record.amount,0);
+  assert.deepEqual(sh.rows[1],['TC-001','2026-12','Rent',0,'original','extra']);
+  assert.equal(update(res.data.record,700).data.record.amount,700);
+  assert.equal(update({...rent,amount:700},null).data.record,null);
+  assert.equal(sh.rows.length,1);
+  const fresh=update(null,5,'2027-01','Food');
+  assert.deepEqual(fresh.data.record,{id:'TC-001',month:'2027-01',name:'Food',amount:5,note:''});
+});
+test('stale save and clear cannot overwrite newer spending values or notes, or recreate a cleared row',()=>{
+  for(const records of [[{...rent,amount:200}],[{...rent,note:'newer'}],[]]){
+    const {sh,update}=spendFixture(records);const before=normalize(sh.rows);
+    for(const amount of [300,null]) assert.deepEqual(update(rent,amount),{ok:true,data:{conflict:true}});
+    assert.deepEqual(sh.rows,before);assert.equal(sh.stats.writes,0);
+  }
+});
+test('reused highest spending ID cannot overwrite or clear an unrelated month/category',()=>{
+  const {sh,update}=spendFixture([rent]);
+  assert.equal(update(rent,null).ok,true);
+  assert.equal(update(null,401,'2027-01','Food').data.record.id,rent.id);
+  const before=normalize(sh.rows);
+  assert.equal(update(rent,900).data.conflict,true);
+  assert.equal(update(rent,null).data.conflict,true);
+  assert.deepEqual(sh.rows,before);
+});
+test('expected blank conflicts with concurrent first entry but other categories can be edited',()=>{
+  const {sh,update}=spendFixture([]);
+  assert.equal(update(null,100).data.record.amount,100);
+  assert.equal(update(null,800,'2026-12',' rent ').data.conflict,true);
+  assert.equal(update(null,200,'2026-12','Food').data.record.amount,200);
+  assert.equal(sh.rows.length,3);
+});
+test('duplicate spending keys or IDs, invalid payload and legacy unguarded actions cannot write',()=>{
+  for(const duplicate of [{...rent,id:'TC-002',name:' rent '},{...rent,month:'2027-01',name:'Food'}]){
+    const {sh,c,update}=spendFixture([rent,duplicate]);
+    assert.equal(update(rent,400).data.conflict,true);
+    assert.equal(update(rent,null).data.conflict,true);
+    assert.equal(update(undefined,1).ok,false);
+    assert.equal(update(rent,-1).ok,false);
+    assert.equal(c.api('save',{entity:'spend',record:{...rent,amount:800}}).ok,false);
+    assert.equal(c.api('remove',{entity:'spend',key:rent.id}).ok,false);
+    assert.equal(sh.stats.writes,0);
+  }
 });
