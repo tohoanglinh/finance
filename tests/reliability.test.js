@@ -244,3 +244,56 @@ test('quick balance validates input; zero and explicit historical generic edits 
   assert.equal(c.api('save',{entity:'savings',record:demandFixture({startDate:'2026-11-30'})}).ok,true);
   assert.equal(sh.rows[1][5],'2026-11-30');
 });
+
+test('background reload waits for spending focus and pending saves, then fetches a fresh snapshot',async()=>{
+  const core=fs.readFileSync(path.join(root,'src/frontend/core.js'),'utf8');
+  const spend=fs.readFileSync(path.join(root,'src/frontend/spending.js'),'utf8');
+  const timers=[],requests=[];
+  const c=vm.createContext({document:{activeElement:{matches:()=>true}},setTimeout:fn=>timers.push(fn)});
+  vm.runInContext(core,c);vm.runInContext(spend,c);
+  let renders=0;c.renderAll=()=>renders++;
+  c.call=()=>new Promise(resolve=>requests.push(resolve));
+  c.load(true);
+  assert.equal(requests.length,0);
+  assert.equal(timers.length,1);
+  c.document.activeElement=null;
+  c.spPending.test=true;
+  timers.shift()();
+  assert.equal(requests.length,0);
+  assert.equal(timers.length,1);
+  delete c.spPending.test;
+  timers.shift()();
+  assert.equal(requests.length,1);
+  requests[0]({version:1});
+  await Promise.resolve();
+  assert.equal(c.S.version,1);
+  assert.equal(renders,1);
+});
+test('background bootstrap cannot replace a focused draft or a newer completed spending save',async()=>{
+  const core=fs.readFileSync(path.join(root,'src/frontend/core.js'),'utf8');
+  const spend=fs.readFileSync(path.join(root,'src/frontend/spending.js'),'utf8');
+  const timers=[],requests=[];
+  const c=vm.createContext({document:{activeElement:null},setTimeout:fn=>timers.push(fn)});
+  vm.runInContext(core,c);vm.runInContext(spend,c);
+  let renders=0;c.renderAll=()=>renders++;
+  c.call=()=>new Promise(resolve=>requests.push(resolve));
+  c.S={version:0};
+  const first=c.load(true);
+  c.document.activeElement={matches:()=>true};
+  requests.shift()({version:1});
+  await first;
+  assert.equal(c.S.version,0);assert.equal(renders,0);
+  c.document.activeElement=null;
+  timers.shift()();
+  assert.equal(requests.length,1);
+  // A write started and finished while bootstrap was in flight.
+  c.spendWriteSeq++;
+  c.S={version:2};
+  requests.shift()({version:1});
+  await Promise.resolve();
+  assert.equal(c.S.version,2);assert.equal(renders,0);
+  timers.shift()();
+  requests.shift()({version:3});
+  await Promise.resolve();
+  assert.equal(c.S.version,3);assert.equal(renders,1);
+});

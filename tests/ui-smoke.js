@@ -40,8 +40,15 @@ const demo = ${JSON.stringify(fixture)};
 window.google = {script:{run:{
   withSuccessHandler(fn){const chain={success:fn,withFailureHandler(fail){this.failure=fail;return this},api(action,p){
     window.__calls.push({action,p});
-    if(action==='bootstrap') this.success({ok:true,data:demo});
-    else if(action==='refreshPrices') this.success({ok:true,data:{updated:0,results:[{symbol:'DCDE',ok:true,unchanged:true}]}});
+    if(action==='bootstrap') this.success({ok:true,data:JSON.parse(JSON.stringify(demo))});
+    else if(action==='refreshPrices'){
+      if(location.search==='?delayed-refresh' && p.background){
+        window.__finishAutoRefresh=()=>{
+          demo.prices[1].updated=demo.today;
+          this.success({ok:true,data:{updated:1,results:[{symbol:'DCDE',ok:true}]}});
+        };
+      }else this.success({ok:true,data:{updated:0,results:[{symbol:'DCDE',ok:true,unchanged:true}]}});
+    }
     else if(action==='integrityCheck') this.success({ok:true,data:{checkedAt:'2026-12-26T00:00:00Z',sheets:8,rows:20,errors:1,warnings:1,complete:true,omitted:0,findings:[{sheet:'Luong',row:3,level:'error',code:'DUPLICATE_MONTH',message:'Tháng lương trùng.'},{sheet:'TietKiem',row:2,level:'warning',code:'FORMULA',message:'Có công thức.'}]}});
     else if(action==='updateDemandBalance'){
       if(window.__balanceConflict) return this.success({ok:false,error:'Tài khoản hoặc số dư đã thay đổi. Hãy tải lại trang.'});
@@ -51,8 +58,11 @@ window.google = {script:{run:{
     }
     else if(action==='save' && p.entity==='spend'){
       const record={...p.record,id:p.record.id||'TC-NEW'};
-      demo.spends=demo.spends.filter(x=>x.id!==record.id);demo.spends.push(record);
-      this.success({ok:true,data:record});
+      const finish=()=>{
+        demo.spends=demo.spends.filter(x=>x.id!==record.id);demo.spends.push(record);
+        this.success({ok:true,data:record});
+      };
+      if(window.__holdSpend) window.__finishSpend=finish; else finish();
     } else if(action==='remove'&&p.entity==='spend'){
       demo.spends=demo.spends.filter(x=>x.id!==p.key);this.success({ok:true,data:null});
     } else this.failure(new Error('Unexpected mock action: '+action));
@@ -232,5 +242,38 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
       console.log(width+'px: all seven tabs, navigation, form labels/cancel, spending save/edit/clear passed');
       await page.close();
     }
+    // Real browser event order: hold startup NAV refresh, edit without committing,
+    // then hold the save itself before resuming the bootstrap.
+    const page=await browser.newPage(ios?devices['iPhone 11']:{viewport:{width:390,height:780},hasTouch:true});
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.route('https://finance.test/**',route=>route.fulfill({contentType:'text/html',body:html}));
+    await page.goto('https://finance.test/?delayed-refresh');
+    await page.waitForFunction(()=>typeof window.__finishAutoRefresh==='function');
+    await page.locator('nav button[data-t="spend"]').click();
+    const input=page.locator('#spBody .spamt').first();
+    const month=await page.locator('#spM').inputValue();
+    await input.fill('1234567');
+    await page.evaluate(()=>window.__finishAutoRefresh());
+    await page.waitForTimeout(650);
+    assert.equal(await input.inputValue(),'1234567','price refresh discarded typed draft');
+    assert.ok(await input.evaluate(el=>document.activeElement===el),'price refresh replaced focused input');
+    assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.action==='save').length),0,'price refresh committed draft');
+    assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.action==='bootstrap').length),1,'bootstrapped while editing');
+    await page.evaluate(()=>{window.__holdSpend=true});
+    await input.press('Enter');
+    await page.waitForFunction(()=>typeof window.__finishSpend==='function');
+    // Leave spending focus while the deliberate save is still pending.
+    await page.locator('nav button[data-t="spend"]').focus();
+    await page.waitForTimeout(650);
+    assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.action==='bootstrap').length),1,'bootstrapped during pending write');
+    await page.evaluate(()=>window.__finishSpend());
+    await page.waitForFunction(()=>window.__calls.filter(x=>x.action==='bootstrap').length===2);
+    await page.waitForFunction(()=>!document.querySelector('#spBody .spamt').disabled);
+    assert.equal(await input.inputValue(),'1234567','refresh replaced committed value');
+    assert.equal(await page.locator('#spM').inputValue(),month);
+    assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.action==='save').length),1,'duplicate spend save');
+    assert.deepEqual(errors,[]);
+    console.log('Delayed automatic NAV refresh preserves draft, focus, pending write and selected month');
+    await page.close();
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

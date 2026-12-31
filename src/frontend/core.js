@@ -61,11 +61,24 @@ function call(action, payload){
       .withFailureHandler(function(e){ fin(rej, e); }).api(action, payload || {});
   });
 }
-var LOAD_SEQ = 0;
-function load(){
-  var seq = ++LOAD_SEQ;
+var LOAD_SEQ = 0, BACKGROUND_LOAD_TIMER = null;
+// A price refresh must not remove a focused field or replace an outstanding spending write.
+// Only retry the bootstrap when editing has settled; never trigger a blur or a save.
+function deferBackgroundLoad(){
+  if (BACKGROUND_LOAD_TIMER !== null) return;
+  BACKGROUND_LOAD_TIMER = setTimeout(function(){
+    BACKGROUND_LOAD_TIMER = null;
+    load(true);
+  }, 500);
+}
+function load(background){
+  if (background && spendRefreshBlocked()){ deferBackgroundLoad(); return Promise.resolve(); }
+  var seq = ++LOAD_SEQ, spendSeq = background ? spendWriteSeq : null;
   return call('bootstrap').then(function(d){
     if (seq !== LOAD_SEQ) return;
+    if (background && (spendRefreshBlocked() || spendSeq !== spendWriteSeq)){
+      deferBackgroundLoad(); return;
+    }
     S = d; renderAll();
   }).catch(function(e){
     if (seq !== LOAD_SEQ) return;
