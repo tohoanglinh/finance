@@ -6,8 +6,13 @@ var ASSET_LABEL = { STOCK: 'Cổ phiếu', FUND: 'Chứng chỉ quỹ', ETF: 'Qu
 // ---------- tiện ích ----------
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-function vnd(n){ return Math.round(Number(n)||0).toLocaleString('vi-VN') + ' ₫'; }
-function num(n, d){ return (Number(n)||0).toLocaleString('vi-VN', {maximumFractionDigits: d == null ? 2 : d}); }
+var VND_FORMAT = new Intl.NumberFormat('vi-VN'), NUMBER_FORMATS = Object.create(null);
+function vnd(n){ return VND_FORMAT.format(Math.round(Number(n)||0)) + ' ₫'; }
+function num(n, d){
+  d = d == null ? 2 : d;
+  if (!NUMBER_FORMATS[d]) NUMBER_FORMATS[d] = new Intl.NumberFormat('vi-VN', {maximumFractionDigits: d});
+  return NUMBER_FORMATS[d].format(Number(n)||0);
+}
 function payoutTaxLabel(rates, fallback){
   var rr = Array.from(new Set(rates.map(function(r){ return r == null ? Number(fallback) : Number(r); })));
   return rr.length > 1 ? 'theo tháng nhận' : num(rr.length ? rr[0] : fallback) + '%';
@@ -61,8 +66,14 @@ function call(action, payload){
       .withFailureHandler(function(e){ fin(rej, e); }).api(action, payload || {});
   });
 }
-var LOAD_SEQ = 0, BACKGROUND_LOAD_TIMER = null;
-// A price refresh must not remove a focused field or replace an outstanding spending write.
+var LOAD_SEQ = 0, BACKGROUND_LOAD_TIMER = null, LOAD_ERROR = '';
+function setSnapshotStatus(status){
+  if (typeof document === 'undefined' || !document.getElementById) return;
+  var date = $('pageDate');
+  if (date) date.textContent = (S && S.today ? 'Dữ liệu ngày ' + S.today.split('-').reverse().join('/') : '') +
+    (status ? ' · ' + status : '');
+}
+// A price refresh must not remove a focused tab field or replace an outstanding spending write.
 // Only retry the bootstrap when editing has settled; never trigger a blur or a save.
 function deferBackgroundLoad(){
   if (BACKGROUND_LOAD_TIMER !== null) return;
@@ -73,18 +84,22 @@ function deferBackgroundLoad(){
 }
 function load(background){
   if (background && spendRefreshBlocked()){ deferBackgroundLoad(); return Promise.resolve(); }
+  if (!background && BACKGROUND_LOAD_TIMER !== null){
+    clearTimeout(BACKGROUND_LOAD_TIMER); BACKGROUND_LOAD_TIMER = null;
+  }
   var seq = ++LOAD_SEQ, spendSeq = background ? spendWriteSeq : null;
+  if (S) setSnapshotStatus('Đang cập nhật…');
   return call('bootstrap').then(function(d){
     if (seq !== LOAD_SEQ) return;
     if (background && (spendRefreshBlocked() || spendSeq !== spendWriteSeq)){
-      deferBackgroundLoad(); return;
+      setSnapshotStatus(''); deferBackgroundLoad(); return;
     }
-    S = d; renderAll();
+    LOAD_ERROR = ''; S = d; renderAll();
   }).catch(function(e){
     if (seq !== LOAD_SEQ) return;
     bad('Lỗi tải dữ liệu: ' + e.message);
-    var b = document.querySelector('#t-dash .boot');
-    if (b) b.innerHTML = '<div class="neg">Không tải được dữ liệu.</div><div class="sub">' + esc(e.message) + '</div><button class="btn" onclick="location.reload()">Tải lại</button>';
+    if (S) setSnapshotStatus('Chưa cập nhật được');
+    else { LOAD_ERROR = e.message; renderPendingTab(activeTab); }
   });
 }
 

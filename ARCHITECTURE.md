@@ -33,6 +33,10 @@ The output is tracked to preserve compatibility with existing Apps Script projec
 Phase 2 deliberately preserves the existing algorithms, shared global scope, markup, styles, sheet schema and Script Properties. Future functional changes can be made within the relevant modules and covered by regression tests. Consolidating duplicated browser/server business rules or changing financial calculations is a separate behavioral change and requires additional tests.
 
 
+## Client rendering and responsiveness
+
+The client receives the existing full bootstrap snapshot (no new requests or persistent cache), renders only the selected tab, and invalidates other rendered tabs when the snapshot changes. Spending writes invalidate the Dashboard and Savings views without rebuilding hidden DOM. Currency and number formatters are reused; spending lookups index the current array reference and are rebuilt on data replacement. Investment history is filtered/paginated locally; the portfolio uses all records. The scroll-region observer enhances newly added nodes rather than scanning the entire document on every mutation.
+
 ## Browser UI smoke test
 
 The pull-request workflow also runs a Chromium smoke test using synthetic financial data and an in-memory Apps Script API stub. It checks all seven pages at 360, 390, 768 and 1440 px, keyboard-reachable table regions, navigation, form labels and cancellation, and spending save/edit/clear. Nothing connects to Google or writes real data. For local execution with Node 22:

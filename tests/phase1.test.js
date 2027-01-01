@@ -142,7 +142,7 @@ function frontend(initial = []) {
   const state = {expenses:[{name:'Rent',status:'active',amount:1000},{name:'Food',status:'active',amount:1000}],spends:initial,today:'2026-12-26'};
   const ctx = vm.createContext({document:{getElementById:el,addEventListener(){},querySelectorAll:()=>inputs},console});
   vm.runInContext(client.replace(/load\(\)\.then\(autoRefreshIfStale\);\s*$/, ''),ctx);
-  ctx.S=state; ctx.spMonth='2026-12'; ctx.spView='month';
+  ctx.S=state; ctx.activeTab='spend'; ctx.spMonth='2026-12'; ctx.spView='month';
   ctx.rDash=()=>{};ctx.rSav=()=>{};ctx.ok=()=>{};ctx.bad=()=>{};
   let id=1;
   ctx.call = async (action,payload) => {
