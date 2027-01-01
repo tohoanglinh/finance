@@ -65,6 +65,12 @@ Dữ liệu nằm trong các trang tính `TietKiem`, `GiaoDichDauTu`, `GiaHienTa
 
 Khi nhập hoặc xóa chi thực tế, ứng dụng kiểm tra bản ghi hiện tại để tránh ghi đè dữ liệu mới từ một tab cũ. Nếu có xung đột, ứng dụng giữ lại thông tin thao tác chưa lưu để bạn tải lại trang và kiểm tra trước khi nhập lại. Sau khi nâng cấp, hãy tải lại các tab Finance đang mở. Kiểm tra này không khóa thao tác chỉnh sửa trực tiếp trong Google Sheets.
 
+## Giao diện và tốc độ
+
+- Sau khi tải dữ liệu, ứng dụng chỉ vẽ tab đang mở; các tab khác được vẽ khi bạn chọn. Khi chưa có dữ liệu mới, chuyển lại tab đã mở không cần vẽ lại hoặc gọi máy chủ.
+- Lịch sử giao dịch trong tab Đầu tư hiển thị tối đa 25 dòng mỗi trang, có tìm kiếm theo mã hoặc ngày. Bộ lọc chỉ thay đổi phần hiển thị; toàn bộ giao dịch vẫn được dùng để tính danh mục.
+- Dữ liệu vẫn được lấy từ bảng tính khi mở hoặc cập nhật ứng dụng. Ứng dụng hiển thị trạng thái tải/cập nhật ở giao diện; không lưu dữ liệu tài chính vào bộ nhớ cục bộ.
+
 ## Công thức
 
 - Tiền gửi không kỳ hạn: chỉ lưu số dư hiện tại, bạn cập nhật thủ công bằng nút "Cập nhật số dư". Lãi suất là tùy chọn, chỉ dùng để ước tính (gốc × lãi suất × số ngày / 365 từ lần cập nhật gần nhất) và không cộng vào số dư. Cập nhật nhanh dùng ngày hiện tại theo múi giờ bảng tính và chỉ ghi số dư/ngày cập nhật; nếu dữ liệu tài khoản đã đổi, hãy tải lại trang và kiểm tra trước khi lưu lại.

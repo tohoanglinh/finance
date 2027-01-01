@@ -11,14 +11,30 @@ function budgetMap(month){
     .forEach(function(x){ var k = lowName(x.name); if (!(k in out)) order.push(k); out[k] = {name: String(x.name).trim(), amount: Number(x.amount) || 0}; });
   return {map: out, order: order};
 }
+// Index the current immutable snapshot of actual spending once, not once per category/month.
+var spendIndexSource = null, spendIndex = Object.create(null);
+function spendingForMonth(month){
+  var source = S.spends;
+  if (source !== spendIndexSource){
+    spendIndexSource = source;
+    spendIndex = Object.create(null);
+    (source || []).forEach(function(r){
+      var m = r.month, k = lowName(r.name);
+      var entry = spendIndex[m] || (spendIndex[m] = {rows:[], byName:Object.create(null)});
+      entry.rows.push(r);
+      if (!(k in entry.byName)) entry.byName[k] = r;
+    });
+  }
+  return spendIndex[month] || {rows:[], byName:Object.create(null)};
+}
 function spendRec(month, name){
-  return (S.spends || []).filter(function(r){ return r.month === month && lowName(r.name) === lowName(name); })[0] || null;
+  return spendingForMonth(month).byName[lowName(name)] || null;
 }
 // Danh sách khoản chi của một tháng: có ngân sách trước, rồi các khoản có chi thực tế nhưng không có ngân sách
 function monthRows(month){
   var b = budgetMap(month), rows = [], seen = Object.create(null);
   b.order.forEach(function(k){ seen[k] = 1; var r = spendRec(month, b.map[k].name); rows.push({name: b.map[k].name, budget: b.map[k].amount, rec: r, actual: r ? Number(r.amount) || 0 : null}); });
-  (S.spends || []).filter(function(r){ return r.month === month && !seen[lowName(r.name)]; }).forEach(function(r){ seen[lowName(r.name)] = 1; rows.push({name: String(r.name), budget: 0, rec: r, actual: Number(r.amount) || 0, noBudget: true}); });
+  spendingForMonth(month).rows.filter(function(r){ return !seen[lowName(r.name)]; }).forEach(function(r){ seen[lowName(r.name)] = 1; rows.push({name: String(r.name), budget: 0, rec: r, actual: Number(r.amount) || 0, noBudget: true}); });
   return rows;
 }
 function spColor(p){ return p > 100 ? '#dc2626' : p >= 90 ? '#d97706' : '#16a34a'; }
@@ -84,7 +100,7 @@ function spendConflictHtml(){
 function spendRefreshBlocked(){
   var field = document.activeElement;
   return Object.keys(spPending).length > 0 ||
-    !!(field && field.matches('#spBody .spamt, #spM, #spY'));
+    !!(field && field.matches('.tab.on input, .tab.on select, .tab.on textarea'));
 }
 function spendKey(month, name){ return JSON.stringify([month, lowName(name)]); }
 function currentSpendInput(key){
@@ -117,15 +133,15 @@ function spCats(){
   (S.expenses || []).concat(S.spends || []).forEach(function(x){ var k = lowName(x.name); if (k && !seen[k]){ seen[k] = 1; list.push(String(x.name).trim()); } });
   return list.sort(function(a, b){ return lowName(a).localeCompare(lowName(b)); });
 }
-function spColorOf(name){
-  var i = spCats().map(lowName).indexOf(lowName(name));
-  return i >= 0 && i < SP_COLORS.length ? SP_COLORS[i] : SP_OTHER;
-}
 // Biểu đồ cột chồng theo khoản chi; mỗi cột {label, full, parts:[{name,value}], budget}; vạch ngang đen = ngân sách
 function stackChart(boxId, legendId, cols){
   var box = $(boxId), lg = $(legendId);
   var W = 760, H = 260, L = 46, R = 10, T0 = 18, B = 26, pw = W - L - R, ph = H - T0 - B, n = cols.length, slot = pw / n, bw = Math.min(30, slot * 0.6);
   var order = spCats(), mx = 0, used = {}, hasBudget = false;
+  var ranks = Object.create(null);
+  order.forEach(function(nm, i){ ranks[lowName(nm)] = i; });
+  function rank(nm){ var k = lowName(nm); return k in ranks ? ranks[k] : -1; }
+  function color(nm){ var i = rank(nm); return i >= 0 && i < SP_COLORS.length ? SP_COLORS[i] : SP_OTHER; }
   cols.forEach(function(c){ var t = c.parts.reduce(function(a, p){ return a + p.value; }, 0); c.total = t; mx = Math.max(mx, t, c.budget || 0); if (c.budget) hasBudget = true; c.parts.forEach(function(p){ used[lowName(p.name)] = p.name; }); });
   if (!(mx > 0)){ box.innerHTML = '<div class="empty">Chưa có dữ liệu chi thực tế để vẽ biểu đồ.</div>'; if (lg) lg.innerHTML = ''; return; }
   var top = niceMax(mx * 1.12), Y = function(v){ return T0 + ph - v / top * ph; };
@@ -133,13 +149,13 @@ function stackChart(boxId, legendId, cols){
   for (var t = 0; t <= 4; t++){ var v = top * t / 4, y = Y(v); svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#e5e7eb"/><text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="#6b7280">' + trFmt(v) + '</text>'; }
   cols.forEach(function(c, i){
     var cx = L + slot * (i + 0.5), x = cx - bw / 2, acc = 0;
-    var sorted = c.parts.slice().sort(function(a, b){ return order.map(lowName).indexOf(lowName(a.name)) - order.map(lowName).indexOf(lowName(b.name)); });
+    var sorted = c.parts.slice().sort(function(a, b){ return rank(a.name) - rank(b.name); });
     sorted.forEach(function(p, k){
       var y1 = Y(acc), y0 = Y(acc + p.value), hh = y1 - y0, last = k === sorted.length - 1, r = Math.min(4, bw / 2, hh);
       var tip = '<title>' + esc(c.full) + ' · ' + esc(p.name) + ': ' + vnd(p.value) + '</title>';
       svg += last
-        ? '<path d="M' + x + ' ' + y1 + 'V' + (y0 + r) + 'Q' + x + ' ' + y0 + ' ' + (x + r) + ' ' + y0 + 'H' + (x + bw - r) + 'Q' + (x + bw) + ' ' + y0 + ' ' + (x + bw) + ' ' + (y0 + r) + 'V' + y1 + 'Z" fill="' + spColorOf(p.name) + '" stroke="#fff" stroke-width="1">' + tip + '</path>'
-        : '<rect x="' + x + '" y="' + y0 + '" width="' + bw + '" height="' + hh + '" fill="' + spColorOf(p.name) + '" stroke="#fff" stroke-width="1">' + tip + '</rect>';
+        ? '<path d="M' + x + ' ' + y1 + 'V' + (y0 + r) + 'Q' + x + ' ' + y0 + ' ' + (x + r) + ' ' + y0 + 'H' + (x + bw - r) + 'Q' + (x + bw) + ' ' + y0 + ' ' + (x + bw) + ' ' + (y0 + r) + 'V' + y1 + 'Z" fill="' + color(p.name) + '" stroke="#fff" stroke-width="1">' + tip + '</path>'
+        : '<rect x="' + x + '" y="' + y0 + '" width="' + bw + '" height="' + hh + '" fill="' + color(p.name) + '" stroke="#fff" stroke-width="1">' + tip + '</rect>';
       acc += p.value;
     });
     if (c.budget > 0) svg += '<line x1="' + (x - 4) + '" x2="' + (x + bw + 4) + '" y1="' + Y(c.budget) + '" y2="' + Y(c.budget) + '" stroke="#111827" stroke-width="2"><title>' + esc(c.full) + ' · ngân sách ' + vnd(c.budget) + '</title></line>';
@@ -150,7 +166,7 @@ function stackChart(boxId, legendId, cols){
   });
   box.innerHTML = svg + '</svg>';
   if (lg) lg.innerHTML = '<div class="legend" style="margin-bottom:6px">' + order.filter(function(nm){ return used[lowName(nm)]; }).map(function(nm){
-      return '<span><i class="dot" style="background:' + spColorOf(nm) + '"></i> ' + esc(nm) + '</span>'; }).join(' ') +
+      return '<span><i class="dot" style="background:' + color(nm) + '"></i> ' + esc(nm) + '</span>'; }).join(' ') +
     (hasBudget ? ' <span><i style="display:inline-block;width:14px;height:0;border-top:2px solid #111827;vertical-align:middle;margin-right:4px"></i> Ngân sách tháng</span>' : '') + '</div>';
 }
 function drawSpendYears(){
@@ -244,8 +260,9 @@ function saveSpend(month, name, inp){
       return;
     }
     // Only update the logical month/category: a deleted ID can be reused elsewhere.
-    S.spends = S.spends.filter(function(r){ return spendKey(r.month, r.name) !== key; });
-    if (result.record) S.spends.push(result.record);
+    var nextSpends = S.spends.filter(function(r){ return spendKey(r.month, r.name) !== key; });
+    if (result.record) nextSpends.push(result.record);
+    S.spends = nextSpends;
     ok(result.record ? 'Đã lưu chi thực tế: ' + name : 'Đã xóa số tiền chi thực tế');
   });
   return request.catch(function(e){ bad(e.message); }).finally(function(){
@@ -274,7 +291,7 @@ function afterSpendChange(month, name){
   } else if (spView !== 'month') {
     drawSpendBody();
   }
-  rDash(); rSav();
+  invalidateTabs(['dash', 'sav']);
 }
 function drawSpendYear(){
   var box = $('spBody'), cur = S.today.slice(0, 7);

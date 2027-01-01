@@ -12,6 +12,7 @@ function activateTab(t, moveToTop){
   });
   document.querySelectorAll('.tab').forEach(function(s){ s.classList.toggle('on', s.id === 't-' + t); });
   $('pageTitle').textContent = button.textContent.trim();
+  renderTab(t);
   // Keep the selected item visible in the horizontally scrolling mobile nav.
   if (nav.scrollWidth > nav.clientWidth) {
     var outer = nav.getBoundingClientRect(), inner = button.getBoundingClientRect();
@@ -29,16 +30,23 @@ document.addEventListener('click', function(e){
 });
 
 // Make scrollable data tables reachable by keyboard, including dynamically redrawn tables.
-function enhanceScrollRegions(){
-  document.querySelectorAll('.scroll').forEach(function(region){
-    if (region.hasAttribute('tabindex')) return;
-    region.setAttribute('tabindex', '0');
-    region.setAttribute('role', 'region');
-    var headings = Array.from(region.querySelectorAll('thead th')).slice(0, 3)
-      .map(function(th){ return th.textContent.trim(); }).filter(Boolean);
-    region.setAttribute('aria-label', 'Bảng dữ liệu' + (headings.length ? ': ' + headings.join(', ') : '') + '. Cuộn ngang để xem thêm.');
-  });
+function enhanceScrollRegion(region){
+  if (region.hasAttribute('tabindex')) return;
+  region.setAttribute('tabindex', '0');
+  region.setAttribute('role', 'region');
+  var headings = Array.from(region.querySelectorAll('thead th')).slice(0, 3)
+    .map(function(th){ return th.textContent.trim(); }).filter(Boolean);
+  region.setAttribute('aria-label', 'Bảng dữ liệu' + (headings.length ? ': ' + headings.join(', ') : '') + '. Cuộn ngang để xem thêm.');
+}
+function enhanceScrollRegions(root){
+  root = root || document;
+  if (root.matches && root.matches('.scroll')) enhanceScrollRegion(root);
+  root.querySelectorAll('.scroll').forEach(enhanceScrollRegion);
 }
 if (typeof MutationObserver !== 'undefined') {
-  new MutationObserver(enhanceScrollRegions).observe($('mainContent'), {childList:true, subtree:true});
+  new MutationObserver(function(records){
+    records.forEach(function(record){
+      record.addedNodes.forEach(function(node){ if (node.nodeType === 1) enhanceScrollRegions(node); });
+    });
+  }).observe($('mainContent'), {childList:true, subtree:true});
 }

@@ -34,13 +34,20 @@ ctx.getConfig_ = () => vm.runInContext('Object.fromEntries(DEFAULT_CONFIG.map(d=
 ctx.today_=()=> '2026-12-26';
 ctx.aiReady_=()=>true;
 const fixture = ctx.bootstrap_();
+data.tx.push(...Array.from({length:60},(_,i)=>({id:'DT-LARGE-'+i,date:'2026-11-'+String(i%28+1).padStart(2,'0'),symbol:'DEMO',assetType:'STOCK',side:'BUY',qty:1,price:100000})));
+const largeFixture = ctx.bootstrap_();
 const mock = `<script>
 window.__calls = [];
-const demo = ${JSON.stringify(fixture)};
+const demo = location.search==='?large-history'?${JSON.stringify(largeFixture)}:${JSON.stringify(fixture)};
 window.google = {script:{run:{
   withSuccessHandler(fn){const chain={success:fn,withFailureHandler(fail){this.failure=fail;return this},api(action,p){
     window.__calls.push({action,p});
-    if(action==='bootstrap') this.success({ok:true,data:JSON.parse(JSON.stringify(demo))});
+    if(action==='bootstrap'){
+      const finish=()=>this.success({ok:true,data:JSON.parse(JSON.stringify(demo))});
+      if(location.search==='?slow-bootstrap' && !window.__finishBootstrap)
+        window.__finishBootstrap=ok=>ok?finish():this.success({ok:false,error:'Synthetic startup failure'});
+      else finish();
+    }
     else if(action==='refreshPrices'){
       if(location.search==='?delayed-refresh' && p.background){
         window.__finishAutoRefresh=()=>{
@@ -84,6 +91,12 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
       await page.route('https://finance.test/**',route=>route.fulfill({contentType:'text/html',body:html}));
       await page.goto('https://finance.test/');
       await page.waitForSelector('.hero .big');
+      assert.equal(await page.locator('#t-inv > *').count(),0,'hidden Investments rendered at startup');
+      assert.equal(await page.locator('#t-sal > *').count(),0,'hidden Salary rendered at startup');
+      await page.evaluate(()=>{window.__heroNode=document.querySelector('.hero');});
+      await page.locator('nav button[data-t="spend"]').click();
+      await page.locator('nav button[data-t="dash"]').click();
+      assert.equal(await page.evaluate(()=>window.__heroNode===document.querySelector('.hero')),true,'unchanged tab redrawn');
       // January payouts use the dated zero estimate; expanding to February mixes rates.
       assert.match(await page.locator('#incBody').innerText(), /sau khấu trừ 0%/);
       await page.locator('#incBox [data-id="60"]').click();
@@ -246,6 +259,70 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
       console.log(width+'px: all seven tabs, navigation, form labels/cancel, spending save/edit/clear passed');
       await page.close();
     }
+    // New navigation during the first request: every tab has feedback and the retry renders the selected tab.
+    const startup=await browser.newPage(ios?devices['iPhone 11']:{viewport:{width:390,height:780},hasTouch:true});
+    await startup.route('https://finance.test/**',route=>route.fulfill({contentType:'text/html',body:html}));
+    await startup.goto('https://finance.test/?slow-bootstrap');
+    await startup.waitForFunction(()=>typeof window.__finishBootstrap==='function');
+    await startup.locator('nav button[data-t="inv"]').click();
+    assert.match(await startup.locator('#t-inv .boot').innerText(),/Đang tải dữ liệu/);
+    await startup.evaluate(()=>window.__finishBootstrap(false));
+    await startup.locator('#t-inv .boot button').waitFor();
+    await startup.locator('nav button[data-t="sal"]').click();
+    assert.match(await startup.locator('#t-sal .boot').innerText(),/Không tải được dữ liệu/);
+    await startup.locator('#t-sal .boot button').click();
+    await startup.waitForSelector('#t-sal .boot',{state:'hidden'});
+    assert.equal(await startup.locator('#t-sal.on').count(),1);
+    assert.equal(await startup.locator('#t-dash .hero').count(),0);
+    await startup.close();
+
+    const history=await browser.newPage(ios?devices['iPhone 11']:{viewport:{width:390,height:780},hasTouch:true});
+    await history.route('https://finance.test/**',route=>route.fulfill({contentType:'text/html',body:html}));
+    await history.goto('https://finance.test/?large-history');
+    await history.waitForSelector('.hero .big');
+    await history.locator('nav button[data-t="inv"]').click();
+    const count=()=>history.locator('#txHistory tbody tr').count();
+    assert.equal(await count(),25);
+    const initialTotals=await history.locator('#t-inv > .grid').innerText();
+    await history.locator('#txHistory [data-txp="3"]').first().click();
+    assert.equal(await count(),13);
+    await history.locator('#txQ').fill('VCBF-BCF');
+    assert.equal(await count(),1);
+    assert.match(await history.locator('#txHistory tbody').innerText(),/VCBF-BCF/);
+    await history.locator('nav button[data-t="dash"]').click();
+    await history.locator('nav button[data-t="inv"]').click();
+    assert.equal(await history.locator('#txQ').inputValue(),'VCBF-BCF');
+    assert.equal(await history.locator('#t-inv > .grid').innerText(),initialTotals);
+    await history.locator('#txReset').click();
+    assert.equal(await count(),25);
+    const sticky=await history.locator('#txHistory .scroll').evaluate(el=>{
+      const first=el.querySelector('tbody td'), second=el.querySelector('tbody td:nth-child(2)');
+      const a=first.getBoundingClientRect().left,b=second.getBoundingClientRect().left;
+      const max=el.scrollWidth-el.clientWidth; el.scrollLeft=Math.min(max,120);
+      const out={max,first:Math.abs(first.getBoundingClientRect().left-a),second:Math.abs(second.getBoundingClientRect().left-b)};
+      el.scrollLeft=0; return out;
+    });
+    assert.ok(sticky.max>0&&sticky.second>2&&sticky.first<=2,'investment history sticky column: '+JSON.stringify(sticky));
+    await history.close();
+
+    // A background quote refresh also preserves the active history-search field and filter.
+    const searchPage=await browser.newPage(ios?devices['iPhone 11']:{viewport:{width:390,height:780},hasTouch:true});
+    await searchPage.route('https://finance.test/**',route=>route.fulfill({contentType:'text/html',body:html}));
+    await searchPage.goto('https://finance.test/?delayed-refresh');
+    await searchPage.waitForFunction(()=>typeof window.__finishAutoRefresh==='function');
+    await searchPage.locator('nav button[data-t="inv"]').click();
+    await searchPage.locator('#txQ').fill('VCBF');
+    await searchPage.evaluate(()=>window.__finishAutoRefresh());
+    await searchPage.waitForTimeout(650);
+    assert.equal(await searchPage.evaluate(()=>window.__calls.filter(x=>x.action==='bootstrap').length),1);
+    assert.equal(await searchPage.locator('#txQ').inputValue(),'VCBF');
+    assert.ok(await searchPage.locator('#txQ').evaluate(el=>document.activeElement===el));
+    await searchPage.locator('nav button[data-t="inv"]').focus();
+    await searchPage.waitForFunction(()=>window.__calls.filter(x=>x.action==='bootstrap').length===2);
+    assert.equal(await searchPage.locator('#txQ').inputValue(),'VCBF');
+    assert.equal(await searchPage.locator('#txHistory tbody tr').count(),1);
+    await searchPage.close();
+
     // Real browser event order: hold startup NAV refresh, edit without committing,
     // then hold the save itself before resuming the bootstrap.
     const page=await browser.newPage(ios?devices['iPhone 11']:{viewport:{width:390,height:780},hasTouch:true});

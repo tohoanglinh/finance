@@ -44,17 +44,49 @@ function rInv(){
       var navBtn = isSupportedFundNav(p) ? '<button class="lnk" data-act="navprice" data-key="' + esc(p.symbol) + '">NAV</button>' : '';
       h += '<tr><td><b>' + esc(displayAssetSymbol(p.symbol,p.assetType)) + '</b>' + (p.excluded ? ' <span class="badge x" title="Mã này không được cộng vào giá trị danh mục hoặc tổng tài sản (cấu hình excludeSymbols)">Không tính vào tổng</span>' : '') + (p.mixedCurrency ? ' <span class="badge o" title="Mã này có giao dịch bằng nhiều loại tiền nên giá vốn và lãi/lỗ chỉ hiển thị bằng ₫">nhiều loại tiền</span>' : '') + '</td><td>' + esc(ASSET_LABEL[p.assetType] || p.assetType) + '</td><td class="n">' + num(p.qty, 4) + '</td><td class="n">' + posMoney(p, p.avgCostN, p.avgCost) + '</td><td class="n">' + (navHtml || posMoney(p, p.priceN, p.price)) + (p.priceSource === 'lastTrade' ? ' <span class="badge o" title="Chưa nhập giá hiện tại, đang dùng giá giao dịch gần nhất">*</span>' : (p.priceSource === 'auto' ? ' <span class="badge g" title="Giá tự động từ Google Finance' + (p.priceUpdated ? ', cập nhật ' + esc(p.priceUpdated) : '') + '">⚡</span>' : '')) + '</td><td class="n">' + posMoney(p, p.priceN != null ? p.valueN : null, p.value) + '</td><td class="n ' + cls(p.unrealized) + '">' + posMoney(p, p.unrealizedN, p.unrealized) + '</td><td class="n ' + cls(p.unrealizedPct) + '">' + pct(p.unrealizedPct) + '</td><td>' + navBtn + (pr ? '<button class="lnk" data-act="edit" data-ent="price" data-key="' + esc(pr.symbol) + '">Sửa giá</button><button class="lnk del" data-act="del" data-ent="price" data-key="' + esc(pr.symbol) + '">Xóa giá</button>' : navBtn ? '' : '<button class="lnk" data-act="autoprice" data-key="' + esc(p.symbol) + '">Giá tự động</button>') + '</td></tr>';
     });
-    h += '</tbody></table></div><div class="sub" style="margin:6px 0 0">* Chưa nhập giá hiện tại, đang dùng giá giao dịch gần nhất. ⚡ = giá tự động từ Google Finance (chậm khoảng 15-20 phút). NAV = giá trị tài sản ròng mỗi chứng chỉ quỹ theo kỳ định giá công bố, không phải giá khớp lệnh tức thời. Bấm Lấy giá tự động hoặc NAV để lấy giá DCDE/VCBF-BCF (mã VCBF cũ được giữ nguyên trong dữ liệu); khi lỗi giữ nguyên giá cũ. Giá vốn bình quân gia quyền đã gồm phí mua.' + (P.positions.some(function(p){ return p.excluded; }) ? ' Các mã gắn nhãn "Không tính vào tổng" (đổi ở tham số excludeSymbols) vẫn hiện ở bảng này nhưng không cộng vào giá trị danh mục, lãi/lỗ và tổng tài sản.' : '') + '</div>';
+    h += '</tbody></table></div><div class="sub" style="margin:6px 0 0">* Chưa nhập giá hiện tại, đang dùng giá giao dịch gần nhất. ⚡ = giá tự động từ Google Finance (chậm khoảng 15-20 phút). NAV = giá trị tài sản ròng mỗi chứng chỉ quỹ theo kỳ định giá công bố, không phải giá khớp lệnh tức thời. Bấm Lấy giá tự động hoặc NAV để lấy giá DCDE/VCBF-BCF (vẫn hỗ trợ mã VCBF cũ); khi lỗi giữ nguyên giá cũ. Giá vốn bình quân gia quyền đã gồm phí mua.' + (P.positions.some(function(p){ return p.excluded; }) ? ' Các mã gắn nhãn "Không tính vào tổng" (đổi ở tham số excludeSymbols) vẫn hiện ở bảng này nhưng không cộng vào giá trị danh mục, lãi/lỗ và tổng tài sản.' : '') + '</div>';
   }
-  h += '<div class="row" style="margin-top:20px"><h2>Lịch sử giao dịch</h2></div>';
-  if (!S.tx.length) h += '<div class="empty">Chưa có giao dịch.</div>';
+  h += '<div class="row" id="txHistoryHeading" tabindex="-1" style="margin-top:20px"><h2>Lịch sử giao dịch</h2></div>' +
+    '<div class="toolbar"><input id="txQ" type="search" aria-label="Tìm giao dịch theo mã hoặc ngày" placeholder="Tìm theo mã hoặc ngày..." value="' + esc(TXV.q) + '"><button class="btn ghost" type="button" id="txReset">Xóa lọc</button></div><div id="txHistory"></div>';
+  $('t-inv').innerHTML = h;
+  $('txQ').oninput = function(){ TXV.q = this.value; TXV.page = 1; drawTxHistory(); };
+  $('txReset').onclick = function(){ TXV.q = ''; TXV.page = 1; $('txQ').value = ''; drawTxHistory(); $('txQ').focus(); };
+  $('txHistory').onclick = function(e){
+    var b = e.target.closest('[data-txp]');
+    if (!b || b.disabled) return;
+    TXV.page = Number(b.dataset.txp) || 1;
+    drawTxHistory();
+    $('txHistoryHeading').scrollIntoView({block:'start'});
+    $('txHistoryHeading').focus({preventScroll:true});
+  };
+  drawTxHistory();
+}
+// Only render one page of the history. Calculations always use the full server snapshot.
+var TXV = {q:'', page:1}, TX_PAGE_SIZE = 25;
+function txHistoryPage(){
+  var q = TXV.q.trim().toLowerCase();
+  var list = q ? S.tx.filter(function(x){
+    return (String(x.date) + ' ' + String(x.symbol) + ' ' + String(displayAssetSymbol(x.symbol, x.assetType))).toLowerCase().indexOf(q) !== -1;
+  }) : S.tx;
+  var pages = Math.max(1, Math.ceil(list.length / TX_PAGE_SIZE));
+  TXV.page = Math.max(1, Math.min(TXV.page, pages));
+  var from = (TXV.page - 1) * TX_PAGE_SIZE;
+  return {list:list, pages:pages, from:from, pageRows:list.slice(from, from + TX_PAGE_SIZE)};
+}
+function drawTxHistory(){
+  var box = $('txHistory'); if (!box) return;
+  var p = txHistoryPage(), list = p.list, pages = p.pages, pageRows = p.pageRows, h = '';
+  h += '<div class="sub" role="status" aria-live="polite" style="margin-bottom:8px">' +
+    (list.length ? 'Giao dịch ' + (p.from + 1) + '–' + (p.from + pageRows.length) + ' / ' + list.length : '0 giao dịch') +
+    (list.length !== S.tx.length ? ' (lọc từ ' + S.tx.length + ')' : '') + '</div>';
+  if (!list.length) h += '<div class="empty">' + (S.tx.length ? 'Không có giao dịch phù hợp.' : 'Chưa có giao dịch.') + '</div>';
   else {
     h += '<div class="scroll"><table><thead><tr><th>Ngày</th><th>Mã</th><th>Loại</th><th>Mua/Bán</th><th class="n">Số lượng</th><th class="n">Giá</th><th class="n">Giá trị</th><th class="n">Phí</th><th></th></tr></thead><tbody>';
-    S.tx.forEach(function(x){
-      h += '<tr><td>' + esc(x.date) + '</td><td><b>' + esc(x.symbol) + '</b></td><td>' + esc(ASSET_LABEL[x.assetType] || x.assetType) + '</td><td><span class="badge ' + (x.side === 'BUY' ? 'g' : 'o') + '">' + (x.side === 'BUY' ? 'Mua' : 'Bán') + '</span></td><td class="n">' + num(x.qty, 4) + '</td><td class="n">' + txMoney(x, x.price) + '</td><td class="n">' + vnd(x.qty * x.price * txRate(x)) + '</td><td class="n">' + txMoney(x, x.fee) + '</td><td>' + acts('tx', x.id) + '</td></tr>';
+    pageRows.forEach(function(x){
+      h += '<tr><td>' + esc(x.date) + '</td><td><b>' + esc(displayAssetSymbol(x.symbol,x.assetType)) + '</b></td><td>' + esc(ASSET_LABEL[x.assetType] || x.assetType) + '</td><td><span class="badge ' + (x.side === 'BUY' ? 'g' : 'o') + '">' + (x.side === 'BUY' ? 'Mua' : 'Bán') + '</span></td><td class="n">' + num(x.qty, 4) + '</td><td class="n">' + txMoney(x, x.price) + '</td><td class="n">' + vnd(x.qty * x.price * txRate(x)) + '</td><td class="n">' + txMoney(x, x.fee) + '</td><td>' + acts('tx', x.id) + '</td></tr>';
     });
-    h += '</tbody></table></div>';
+    h += '</tbody></table></div>' + pagerHtml(TXV.page, pages, 'data-txp');
   }
-  $('t-inv').innerHTML = h;
+  box.innerHTML = h;
+  $('txReset').disabled = !TXV.q;
 }
-

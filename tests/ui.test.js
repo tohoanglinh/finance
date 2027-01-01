@@ -31,7 +31,7 @@ function setup(){
     getElementById:id=>id==='nav'?nav:title,addEventListener(){},
     querySelectorAll:selector=>selector==='.tab'?sections:selector==='.scroll'?[region]:[]
   };
-  const ctx=vm.createContext({document,$:id=>document.getElementById(id),window:{scrollTo(){scrolls++;}}});
+  const ctx=vm.createContext({document,$:id=>document.getElementById(id),renderTab(){},window:{scrollTo(){scrolls++;}}});
   vm.runInContext(navSource,ctx);
   return {ctx,buttons,sections,title,nav,region,getScrolls:()=>scrolls};
 }
