@@ -236,7 +236,11 @@ function drawSpendMonth(){
   [].forEach.call(box.querySelectorAll('.spamt'), function(inp){
     var i = Number(inp.getAttribute('data-i')), row = T.rows[i];
     inp.onkeydown = function(e){ if (e.key === 'Enter'){ e.preventDefault(); inp.blur(); var nx = box.querySelector('.spamt[data-i="' + (i + 1) + '"]'); if (nx) nx.focus(); } };
+    // A number field can expose an empty value while the user has typed invalid text.
+    // Remember the last input state in case the browser sanitizes it before change.
+    inp.oninput = function(){ inp._spBadInput = inp.validity.badInput; };
     inp.onchange = function(){ saveSpend(month, row.name, inp); };
+    inp.onblur = function(){ if (inp._spBadInput || inp.validity.badInput) saveSpend(month, row.name, inp); };
   });
 }
 function saveSpend(month, name, inp){
@@ -245,6 +249,12 @@ function saveSpend(month, name, inp){
   var old = spendRec(month, name);
   var actual = old ? Number(old.amount) : null;
   if (spPending[key] || spConflicts[key]) return Promise.resolve();
+  if (inp._spBadInput || (inp.validity && inp.validity.badInput)){
+    inp._spBadInput = false;
+    bad('Số tiền không hợp lệ. Chưa thay đổi chi thực tế.');
+    inp.value = actual == null ? '' : actual;
+    return Promise.resolve();
+  }
   if (raw === '' && !old) return Promise.resolve();
   var v = raw === '' ? null : Number(raw);
   if (v !== null && (!Number.isFinite(v) || v < 0)){ bad('Số tiền không hợp lệ'); inp.value = actual == null ? '' : actual; return Promise.resolve(); }

@@ -248,6 +248,20 @@ if(screenshots) fs.mkdirSync(screenshots,{recursive:true});
       assert.equal(await input.inputValue(),'1234567');
       await input.fill('2345678');await input.press('Tab');
       await page.waitForFunction(()=>window.__calls.some(x=>x.action==='updateSpend'&&Number(x.p.amount)===2345678));
+      // Type an incomplete exponent with real key events, not invalid fill().
+      // Chromium reports badInput; WebKit may reject the keystroke instead.
+      const beforeInvalid=await page.evaluate(()=>window.__calls.filter(x=>x.action==='updateSpend').length);
+      await input.press('End');await input.press('e');
+      const invalid=await input.evaluate(el=>({value:el.value,badInput:el.validity.badInput}));
+      if(!ios)assert.equal(invalid.badInput,true,'expected Chromium incomplete numeric input');
+      await input.press('Tab');
+      assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.action==='updateSpend').length),beforeInvalid,'invalid numeric edit wrote spending');
+      assert.equal(await input.inputValue(),'2345678','invalid numeric edit did not restore the saved amount');
+      if(invalid.badInput)assert.match(await page.locator('#toasts').innerText(),/Số tiền không hợp lệ/);
+      console.log(width+'px invalid numeric input: '+JSON.stringify(invalid)+'; no spending write');
+      await input.fill('0');await input.press('Tab');
+      await page.waitForFunction(()=>window.__calls.some(x=>x.action==='updateSpend'&&x.p.amount===0));
+      assert.equal(await input.inputValue(),'0');
       await input.fill('');await input.press('Tab');
       await page.waitForFunction(()=>window.__calls.some(x=>x.action==='updateSpend'&&x.p.amount===null));
       assert.equal(await input.inputValue(),'');
