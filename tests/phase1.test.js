@@ -168,6 +168,41 @@ test('spending entry may be saved, edited back and cleared without a page reload
   assert.equal(ctx.S.spends.length,0);
   assert.deepEqual(calls.map(x=>x.action),['updateSpend','updateSpend','updateSpend','updateSpend']);
 });
+test('unparseable numeric spending edits cannot clear a saved row', async () => {
+  const original = {id:'TC-1',month:'2026-12',name:'Rent',amount:100,note:'keep'};
+  const {ctx,calls,input} = frontend([original]);
+  const x=input('2026-12','Rent',0,'');
+  const messages=[]; ctx.bad=message=>messages.push(message);
+  x.validity={badInput:true};
+  await ctx.saveSpend('2026-12','Rent',x);
+  assert.equal(calls.length,0);
+  assert.equal(ctx.S.spends[0],original);
+  assert.equal(Number(x.value),100);
+  assert.match(messages[0],/Số tiền không hợp lệ/);
+  // Some browsers can sanitize the invalid text before change fires.
+  x.value=''; x.validity.badInput=false; x._spBadInput=true;
+  await ctx.saveSpend('2026-12','Rent',x);
+  assert.equal(calls.length,0);
+  assert.equal(ctx.S.spends[0],original);
+  assert.equal(x._spBadInput,false);
+  x.value='0';
+  await ctx.saveSpend('2026-12','Rent',x);
+  assert.equal(calls[0].payload.amount,0);
+  assert.equal(ctx.S.spends[0].amount,0);
+  x.value='';
+  await ctx.saveSpend('2026-12','Rent',x);
+  assert.equal(calls[1].payload.amount,null);
+  assert.equal(ctx.S.spends.length,0);
+});
+test('bad numeric input in a previously empty spending row shows validation feedback without saving', async () => {
+  const {ctx,calls,input} = frontend();
+  const x=input('2026-12','Rent',0,'');
+  x.validity={badInput:true};
+  let message=''; ctx.bad=m=>{message=m;};
+  await ctx.saveSpend('2026-12','Rent',x);
+  assert.equal(calls.length,0);
+  assert.match(message,/Số tiền không hợp lệ/);
+});
 test('finishing a spending save preserves unfinished edits in other rows', async () => {
   const {ctx,input} = frontend();
   const a=input('2026-12','Rent',0,500), b=input('2026-12','Food',1,777);
